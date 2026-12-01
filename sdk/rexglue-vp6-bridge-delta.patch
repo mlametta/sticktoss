@@ -1,5 +1,5 @@
 diff --git a/src/graphics/shared_memory.cpp b/src/graphics/shared_memory.cpp
-index 333becb8..8e3b807c 100644
+index 333becb8..5cb4e40a 100644
 --- a/src/graphics/shared_memory.cpp
 +++ b/src/graphics/shared_memory.cpp
 @@ -13,15 +13,47 @@
@@ -50,16 +50,10 @@ index 333becb8..8e3b807c 100644
  SharedMemory::SharedMemory(memory::Memory& memory) : memory_(memory) {
    page_size_log2_ = rex::log2_ceil(uint32_t(rex::memory::page_size()));
  }
-@@ -124,41 +156,31 @@ void SharedMemory::InvalidateAllPages() {
+@@ -124,41 +156,55 @@ void SharedMemory::InvalidateAllPages() {
  }
  
  void SharedMemory::SetSystemPageBlocksValidWithGpuDataWritten() {
--  if (!gpu_written_data_dirty_.load(std::memory_order_relaxed)) {
--    return;
--  }
--
--  uint64_t* staging = staging_valid_flags_.load(std::memory_order_acquire);
--  if (!staging || !num_system_page_flags_) {
 +  // valid := valid_and_gpu_written for every page: drop the validity of
 +  // CPU-uploaded pages (so their ranges are conservatively re-uploaded from
 +  // guest RAM on next use) while keeping GPU-written pages valid (their data
@@ -74,11 +68,26 @@ index 333becb8..8e3b807c 100644
 +  // macroblock updates on the floor (content/timing-dependent green blocks),
 +  // and is the same lost-invalidation class that corrupted CPU-composited
 +  // equipment textures. The staging buffer is intentionally no longer used.
++  //
++  // Only the blocks marked dirty since the last call are refreshed, and
++  // nothing is done when nothing is dirty - as the original (pre-fix) code
++  // did. Refreshing every block every frame dropped the validity of all
++  // CPU-uploaded pages each frame, so all of them were re-uploaded (and
++  // re-protected) on the next frame: measured 2026-11-26 at ~50-53 fps vs
++  // ~74 fps with the refresh off (same exe, V-Sync off, gameplay median).
+   if (!gpu_written_data_dirty_.load(std::memory_order_relaxed)) {
+     return;
+   }
+-
+-  uint64_t* staging = staging_valid_flags_.load(std::memory_order_acquire);
+-  if (!staging || !num_system_page_flags_) {
+-    gpu_written_data_dirty_.store(false, std::memory_order_relaxed);
+-    dirty_blocks_.store(0, std::memory_order_relaxed);
 +  auto global_lock = global_critical_region_.Acquire();
 +  uint64_t* active = active_valid_flags_.load(std::memory_order_relaxed);
++  uint32_t dirty_mask = dirty_blocks_.exchange(0, std::memory_order_relaxed);
++  gpu_written_data_dirty_.store(false, std::memory_order_relaxed);
 +  if (!active || !num_system_page_flags_) {
-     gpu_written_data_dirty_.store(false, std::memory_order_relaxed);
-     dirty_blocks_.store(0, std::memory_order_relaxed);
      return;
    }
 -
@@ -100,19 +109,32 @@ index 333becb8..8e3b807c 100644
 -      std::memcpy(staging + entry_offset,
 -                  system_page_flags_valid_and_gpu_written_.data() + entry_offset,
 -                  entry_count * sizeof(uint64_t));
--    }
--  }
++  const uint64_t* gpu_written = system_page_flags_valid_and_gpu_written_.data();
++  if (dirty_mask == 0) {
++    // Dirty without a block mask: refresh everything, as before.
++    std::memcpy(active, gpu_written, num_system_page_flags_ * sizeof(uint64_t));
++    return;
++  }
++  while (dirty_mask) {
++    uint32_t block_index;
++    rex::bit_scan_forward(dirty_mask, &block_index);
++    dirty_mask &= ~(uint32_t(1) << block_index);
++    uint32_t entry_offset = block_index * 64;
++    if (entry_offset >= num_system_page_flags_) {
++      continue;
+     }
++    uint32_t entry_count = std::min(uint32_t(64), num_system_page_flags_ - entry_offset);
++    std::memcpy(active + entry_offset, gpu_written + entry_offset,
++                entry_count * sizeof(uint64_t));
+   }
 -
 -  uint64_t* old_active = active_valid_flags_.exchange(staging, std::memory_order_acq_rel);
 -  staging_valid_flags_.store(old_active, std::memory_order_release);
-+  std::memcpy(active, system_page_flags_valid_and_gpu_written_.data(),
-+              num_system_page_flags_ * sizeof(uint64_t));
-   gpu_written_data_dirty_.store(false, std::memory_order_relaxed);
-+  dirty_blocks_.store(0, std::memory_order_relaxed);
+-  gpu_written_data_dirty_.store(false, std::memory_order_relaxed);
  }
  
  void SharedMemory::ClearCache() {
-@@ -319,6 +341,13 @@ void SharedMemory::RangeWrittenByGpu(uint32_t start, uint32_t length) {
+@@ -319,6 +365,13 @@ void SharedMemory::RangeWrittenByGpu(uint32_t start, uint32_t length) {
    uint32_t page_first = start >> page_size_log2_;
    uint32_t page_last = end >> page_size_log2_;
  
@@ -126,7 +148,7 @@ index 333becb8..8e3b807c 100644
    // Trigger modification callbacks so, for instance, resolved data is loaded to
    // the texture.
    FireWatches(page_first, page_last, true);
-@@ -454,6 +483,22 @@ bool SharedMemory::RequestRanges(const std::pair<uint32_t, uint32_t>* ranges, si
+@@ -454,6 +507,22 @@ bool SharedMemory::RequestRanges(const std::pair<uint32_t, uint32_t>* ranges, si
      }
    }
  
@@ -149,7 +171,7 @@ index 333becb8..8e3b807c 100644
    uint64_t* valid_flags = active_valid_flags_.load(std::memory_order_acquire);
    if (valid_flags) {
      bool all_valid = true;
-@@ -570,6 +615,15 @@ bool SharedMemory::RequestRanges(const std::pair<uint32_t, uint32_t>* ranges, si
+@@ -570,6 +639,15 @@ bool SharedMemory::RequestRanges(const std::pair<uint32_t, uint32_t>* ranges, si
      return true;
    }
  
@@ -165,7 +187,7 @@ index 333becb8..8e3b807c 100644
    return UploadRanges(upload_ranges_);
  }
  
-@@ -640,6 +694,16 @@ std::pair<uint32_t, uint32_t> SharedMemory::MemoryInvalidationCallback(
+@@ -640,6 +718,16 @@ std::pair<uint32_t, uint32_t> SharedMemory::MemoryInvalidationCallback(
    gpu_written_data_dirty_.store(true, std::memory_order_relaxed);
    dirty_blocks_.fetch_or(dirty_blocks_mask, std::memory_order_relaxed);
  
