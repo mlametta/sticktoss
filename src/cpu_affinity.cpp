@@ -23,6 +23,35 @@
 #include <vector>
 
 void rex_pin_pcores_if_hybrid();
+bool rex_request_1ms_timer();
+
+// Ask Windows for 1 ms timer resolution for the life of the process.
+//
+// The SDK paces the guest at 60 Hz with a "GPU VSync" thread that loops on
+// Sleep(1 ms), and the GPU command thread sleeps on guest waits while vsync is
+// on. At Windows' default resolution (~15.6 ms; since Windows 10 2004 another
+// process raising it no longer helps this one) those sleeps overshoot by up to
+// ~15 ms, so vblanks arrive late and unevenly and frames that were ready in
+// time miss their 60 Hz slot (shown as 30 fps). Nothing else in the process
+// raises it: the SDK even tells SDL not to (SDL_HINT_TIMER_RESOLUTION=0).
+// Env-gated by NHL_TIMER_1MS (default ON; "0"/"off" disables, for A/B).
+// winmm is loaded dynamically so no import library is needed.
+bool rex_request_1ms_timer() {
+  const char* v = std::getenv("NHL_TIMER_1MS");
+  if (v && (std::strcmp(v, "0") == 0 || _stricmp(v, "off") == 0 ||
+            _stricmp(v, "false") == 0 || _stricmp(v, "no") == 0)) {
+    return false;
+  }
+  HMODULE winmm = LoadLibraryW(L"winmm.dll");
+  if (!winmm) {
+    return false;
+  }
+  using TimeBeginPeriodFn = UINT(WINAPI*)(UINT);
+  auto time_begin_period =
+      reinterpret_cast<TimeBeginPeriodFn>(GetProcAddress(winmm, "timeBeginPeriod"));
+  // Deliberately never released: the request ends with the process.
+  return time_begin_period && time_begin_period(1) == 0 /* TIMERR_NOERROR */;
+}
 
 namespace {
 

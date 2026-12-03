@@ -141,6 +141,9 @@ extern "C" int __llvm_profile_write_file(void);
 // threads don't land on E-cores. Env-gated (NHL_PIN_PCORES, default ON); no-op on
 // AMD / non-hybrid CPUs. Confined to its own TU so <windows.h> stays out of here.
 void rex_pin_pcores_if_hybrid();
+// Requests 1 ms Windows timer resolution (src/cpu_affinity.cpp); env NHL_TIMER_1MS=0
+// disables it. Returns whether the request was made and granted.
+bool rex_request_1ms_timer();
 
 class NhllegacyApp : public rex::ReXApp {
  public:
@@ -156,6 +159,13 @@ class NhllegacyApp : public rex::ReXApp {
     // PERF (Intel hybrid): pin the process to P-cores before any guest/SDK threads
     // spin up. Env-gated (NHL_PIN_PCORES, default ON); no-op on AMD / non-hybrid.
     rex_pin_pcores_if_hybrid();
+    // PACING: 60 Hz vblank pacing and vsync-mode GPU waits sleep in 1 ms steps,
+    // which Windows rounds up to ~15.6 ms unless the process asks for 1 ms.
+    {
+      const bool timer_1ms = rex_request_1ms_timer();
+      REXLOG_INFO("[nhl-timer] 1 ms Windows timer resolution {}",
+                  timer_1ms ? "requested" : "NOT requested (NHL_TIMER_1MS=0 or failed)");
+    }
 
     // Substitute our renderer for the SDK's default D3D12 backend. The base
     // SetupPresentation() set config.graphics to a stock D3D12GraphicsSystem
