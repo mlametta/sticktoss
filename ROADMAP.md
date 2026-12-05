@@ -3,7 +3,7 @@
 Review date: 2026-11-16. Reviewed commit: `0852183` (`master`, identical to `upstream/master`).
 This was a read-only pass: no code was changed. The only file added is this one.
 
-**Goal for this phase:** the base game fully working as a native Windows build — clean repeatable build, playable start to finish, correct rendering, working audio / keyboard + controller input / saves, stable full-speed frame rate. Upscaling, texture packs and widescreen are out of scope, but must not be blocked.
+**Goal for this phase:** the base game fully working as a native Windows build — clean repeatable build, playable start to finish, correct rendering, working audio / controller input / saves, stable full-speed frame rate. Upscaling, texture packs and widescreen are out of scope, but must not be blocked. Keyboard play was removed from the goals on 2026-12-05 (controller only).
 
 **How to read the labels**
 
@@ -90,25 +90,25 @@ A native PC port of NHL Legacy (Xbox 360), made by static recompilation with the
 
 | Subsystem | Status | Evidence | Label |
 |---|---|---|---|
-| **Build on this PC** | Works (2026-11-17), with an F:-only toolchain and local step scripts, not yet with the repo's own scripts | SDK, codegen and game all built with exit code 0; the dev build booted to the menus at 30 fps. Earlier attempt with the repo's script: `[env] ERROR: Vulkan SDK not found`. See "First build on this PC" under Milestone 1. | VERIFIED |
-| Build prerequisites | Mostly missing | No Vulkan SDK (`C:\VulkanSDK` absent), no LLVM/Clang, no CMake or Ninja on PATH, no `third_party/`, no `generated/`. Only Visual Studio **18** Build Tools is installed; `scripts/_env.bat` only searches `...\Microsoft Visual Studio\2022\...` and `scripts/_ffx_dll_build.bat` asks for the `Visual Studio 17 2022` generator. VS 18 does bundle CMake 4.3.1 and Ninja 1.13.2. | VERIFIED |
-| Build process in general | Documented, six steps, fragile | `BOOTSTRAP.md` says it was checked from a clean machine on 2026-07-06. Fragile points are listed in section 4. | INFERRED (their claim) / VERIFIED (fragile points) |
-| Recompiler input | Not ready | `nhllegacy_manifest.toml` points at `c:/users/alex/downloads/...`; no `default.xex` has been extracted on this PC | VERIFIED |
+| **Build on this PC** | Works, with the repo's own scripts | SDK, codegen, dev, optimized and PGO builds all build with the portable toolchain on F: (repo scripts in portable mode via the git-ignored `scripts/_env.local.bat`). Releases 1.0.0 and later were built this way. See "First build on this PC" and "PGO build on this PC" under Milestone 1. | VERIFIED (updated 2026-12-05) |
+| Build prerequisites | All present (portable) | `scripts/setup_toolchain.ps1` puts LLVM 22.1.8, CMake 3.31.11, Ninja 1.13.2, Python 3.12.10 and the MSVC runtime + Windows SDK (xwin) in one folder (`F:\devtools` here), SHA-256 pinned. No Visual Studio and no LunarG Vulkan SDK are needed. `third_party/` comes from `scripts/setup_sdk.ps1`, `generated/` from codegen. (On 2026-11-16, before this, none of it was installed.) | VERIFIED (updated 2026-12-05) |
+| Build process in general | Repeatable on this PC | The fragile points found on 2026-11-16 are fixed: the SDK pin is fetched by SHA, all three patches apply (and are recognised as applied), codegen uses a local manifest copy, `*.patch` keep LF. A run of `setup_toolchain.ps1` in a fresh folder is still untested. | VERIFIED (this PC) / UNKNOWN (fresh folder) |
+| Recompiler input | Ready | `default.xex` extracted from the verified disc image; `scripts/_codegen.bat` uses the git-ignored `nhllegacy_manifest.local.toml`, so the tracked manifest (another developer's paths) needs no edits. | VERIFIED |
 | Game dump | Supported | `F:\Emulation\Downloads\Xbox 360\NHL Legacy Edition (USA, Europe) (En,Fr,De,Ru).iso` (8.7 GB). Checked 2026-11-16 with upstream v0.6.0: `nhl-legacy-builder verify --iso` reported "default.xex matches NHL Legacy (vanilla)", SHA-256 `d818eb15775c1fee34b057b0fc494b211535d07123230ee45bd7d40991c55624`, 171 files, 6.01 GB game partition. | VERIFIED |
-| Boot | Works in upstream releases | Five releases, latest v0.6.0; bug reports describe menus working | INFERRED |
+| Boot | Works on this PC | Upstream v0.6.0 and every from-source build boot to the menus and into games (dozens of launches, 2026-11-16 to 12-04). | VERIFIED |
 | Recompiled code | Works on tested paths; crash risk on untested paths | A call to a function the recompiler never registered is fatal ("Call to invalid or unregistered function" → abort; described at the top of `src/diag_hooks.cpp`). Over 300 such functions were already found and added by hand. Open report of a crash after tutorial step 1 ([puckhead73/nhl-legacy-recomp#3](https://github.com/puckhead73/nhl-legacy-recomp/issues/3)). | INFERRED |
 | Graphics — renderer | Vulkan "fsi" path is the baseline | `docs/current-status.md`; `OnPreSetup` forces `render_target_path_vulkan=fsi` | VERIFIED |
 | Graphics — GPU requirement | Met on this PC | `vulkaninfo` lists `VK_EXT_fragment_shader_interlock` on the RTX 2070. GPUs without it get a black screen in matches ([puckhead73/nhl-legacy-recomp#9](https://github.com/puckhead73/nhl-legacy-recomp/issues/9)). | VERIFIED |
 | Graphics — correctness | Good in play | Net, equipment, jersey font fixes are in code/patches. Jersey names and numbers render in play screenshots (2026-11/12); no lighting defect seen in any session. `docs/current-status.md` and `docs/vulkan-migration-plan.md` updated 2026-12-05 to agree. | VERIFIED in play (jersey numbers); lighting not compared against a console |
-| Textures | Depend on a size-based workaround | Goalie/player equipment is composited at run time and must be read back from the GPU; `OnPreSetup` sets `readback_resolve=full` and `NHL_VK_READBACK_MAX_LEN=3000000`. Above 2x supersampling they turn black, so the slider is capped at 2x. | VERIFIED (code) / INFERRED (visual result) |
-| Movies | Worked around, not fixed | The recompiled VP6 decoder is wrong; `src/vp6_bridge.cpp` replaces its output with `ffmpeg.exe` frames (on by default). It needs `ffmpeg.exe`, loose movie files, and an SDK patch that `scripts/setup_sdk.ps1` does not apply. | VERIFIED (code) / INFERRED (a from-source build shows corrupted movies) |
-| Audio | No documented testing | SDK has XMA decoding and SDL output. The only project evidence is the crackle fix. One user reports stuttery movie playback. | UNKNOWN |
-| Input — controller | Expected to work | SDK defaults to the SDL backend, XInput optional (`input_backend` cvar); `docs/linux.md` says Xbox pads work | INFERRED |
-| Input — keyboard | Not usable for play | SDK's keyboard driver is off by default (`mnk_mode` = false in `src/input/mnk/mnk_input_driver.cpp` at the pinned commit) and nothing in this repo turns it on. Its default bindings put the right stick on the mouse. Only F1 (overlay) is handled. | VERIFIED (source) |
-| Saves | Probably work; never documented as tested | SDK implements save create/open/delete on host folders (`src/system/xam/content_manager.cpp`). `docs/linux.md` says saves live in `Documents/nhllegacy`. `docs/vp6-fork-investigation.md` notes a force-killed run left half-written `BEAPRO…`/`PROFILE…` entries. | INFERRED |
-| Shutdown | Hard kill | "Exit Game" calls `TerminateProcess` because a normal quit hangs (comment in `OnCreateDialogs`, `on_exit`) | VERIFIED |
-| Performance | Hardware-dependent; unknown here | Dev box (Ryzen 5800X + RTX 4080 SUPER): about 48–84 fps in dense play. RTX 3070 user: about 40 fps at 1,700 draws/frame. i7-6700 + GTX 1060 does not hold 60 ([puckhead73/nhl-legacy-recomp#10](https://github.com/puckhead73/nhl-legacy-recomp/issues/10)). Bottleneck is one "GPU Commands" thread, about 41% of it waiting on the readback (`docs/cpu-perf-optimization-plan.md`). | INFERRED; UNKNOWN for i7-9700 + RTX 2070 |
-| Game-mode coverage | Thin | Docs record the title screen, attract demo, create-a-player and on-ice play. No record of a full game, a season, Be A Pro, GM mode or shootouts. | UNKNOWN |
+| Textures | Correct, via resolve read-back | Equipment is composited on the GPU at run time and read back. `OnPreSetup` sets `readback_resolve=fast` ("safe fast": steady targets use the previous frame's copy, the rest wait) and the 3 MB size gate `NHL_VK_READBACK_MAX_LEN=3000000`. Above 2x supersampling equipment turns black, so the slider is capped at 2x. | VERIFIED in play (equipment) / INFERRED (above-2x note) |
+| Movies | Worked around, mostly clean | The recompiled VP6 decoder is wrong; `src/vp6_bridge.cpp` replaces its frames with `ffmpeg.exe` output (on by default; needs `ffmpeg.exe` from the release). Its SDK hook is applied by `setup_sdk.ps1`. Intro movies and logo are clean; the replay-transition EA logo shows striped corruption in both the release and our builds. | VERIFIED |
+| Audio | Works, with small defects | Music, commentary and effects play in every session. Short blips during play (V-Sync on and off) and a wrong menu scroll sound, in both the release and our builds. Cause unknown. | VERIFIED (symptoms) / UNKNOWN (cause) |
+| Input — controller | Works | Xbox Wireless Controller over Bluetooth through the SDK's SDL3 backend, in every session. Rumble was reported to the game as failing (SDL3 returns true on success); fixed in `sdk/rexglue-vp6-bridge-delta.patch` 2026-12-05, not yet felt in play. A degraded Bluetooth/driver state over long PC uptime once caused input lag (gone after a reboot). | VERIFIED |
+| Input — keyboard | Not usable for play (out of scope since 2026-12-05) | SDK's keyboard driver is off by default (`mnk_mode` = false in `src/input/mnk/mnk_input_driver.cpp` at the pinned commit) and nothing in this repo turns it on. Its default bindings put the right stick on the mouse. Only F1 (overlay) is handled. | VERIFIED (source) |
+| Saves | Persist across restarts (exhibition) | Settings and profile survived relaunches (2026-11-17 and later). Saves for seasons, Be A Pro, GM mode and rosters are untested. `docs/vp6-fork-investigation.md` notes a force-killed run left half-written `BEAPRO…`/`PROFILE…` entries. | VERIFIED (basic) / UNKNOWN (other modes) |
+| Shutdown | Hard kill | F1 overlay "Exit Game" calls `TerminateProcess` because a normal quit hangs (`OnCreateDialogs`, `on_exit`); in a profiling build it writes the PGO profile first. Closing the window hard-exits in the SDK (`ReXApp::OnClosing` → `std::_Exit`), skipping the PGO profile; whether either path saves newly built shaders is not checked. | VERIFIED (code) / UNKNOWN (shader cache on exit) |
+| Performance | 60 fps in live play on this PC | i7-9700 + RTX 2070, V-Sync on, full games (1.0.0): median 59.1 fps, 60% of gameplay seconds at 60; replays/cutscenes at a deliberate 30. Heaviest scenes can dip to ~40 fps (one read-back target reused 3–4× per frame). V-Sync off capacity ~100 fps median. See "Speed-gap test" and "V-Sync-on pacing and heavy scenes" under Milestone 1. | VERIFIED |
+| Game-mode coverage | Exhibition only | Many full exhibition games (regulation; replays, fights, stoppages, goals). No record yet of overtime, shootouts, the tutorial, a season, playoffs, Be A Pro or GM mode on this port. | VERIFIED (exhibition) / UNKNOWN (rest) |
 
 ---
 
@@ -121,7 +121,7 @@ In priority order. The first two block everything else.
 3. **Fatal aborts on unregistered functions in untested code paths.** (INFERRED) This is the most likely cause of mid-game crashes, and plausibly the tutorial crash in [puckhead73/nhl-legacy-recomp#3](https://github.com/puckhead73/nhl-legacy-recomp/issues/3). The root cause is structural: the recompiler finds functions by scanning, and functions reached only through pointers are invisible to it until something calls them. Only menus and on-ice play have been exercised, so deeper modes are where the remaining ones hide.
 4. **Save integrity is unproven, and the exit path can cut a save in half.** (INFERRED) Saving is implemented in the SDK, but no save → quit → reload cycle is recorded anywhere, and the only way out of the game is a process kill.
 5. **No end-to-end playthrough has been recorded.** (UNKNOWN) Softlocks and progression blockers cannot be ruled out for full games, playoffs, Be A Pro or GM mode.
-6. **Keyboard cannot play the game.** (VERIFIED in source) A stated goal requirement. Not a crash, but a hard gap.
+6. ~~**Keyboard cannot play the game.**~~ No longer a goal (removed 2026-12-05); the controller is the supported input.
 7. **Frame rate on this hardware falls short of 60 fps in gameplay.** (VERIFIED 2026-11-16 with upstream v0.6.0: per-minute gameplay averages mostly 35–40 fps, menus locked at 30; see "Baseline play test" in section 5.) The cause is INFERRED: single-thread CPU speed plus a per-frame GPU wait, on an i7-9700 that is slower per core than the dev machine. First-time shader compilation adds multi-second freezes in the first minutes of the first game.
 
 Polish rather than blockers: movie playback in from-source builds, the disputed jersey-number/lighting items, shadow aliasing, clean shutdown, a clear message on GPUs without FSI.
@@ -172,7 +172,7 @@ Polish rather than blockers: movie playback in from-source builds, the disputed 
 
 ### Input
 
-- Keyboard play is off and unmapped for hockey. (VERIFIED)
+- Keyboard play is off and unmapped for hockey. (VERIFIED) Out of scope since 2026-12-05.
 - Controller behaviour (hot-plug, second controller, vibration, non-Xbox pads) undocumented. (UNKNOWN)
 - The overlay blocks the pad while open but there is no equivalent path for a keyboard-as-controller. (VERIFIED — `src/input_block.cpp` only zeroes controller state; the keyboard driver feeds the same call, so this may already be covered — needs a test)
 
@@ -408,7 +408,7 @@ The dev build (`out\build\win-amd64-vk-ffx`, RelWithDebInfo) keeps its saves and
 | Task | Files | Diff. | Risk | Verify |
 |---|---|---|---|---|
 | 3.1 Controller test: Xbox pad, second pad, unplug/replug, vibration | none (test only), `input_backend` cvar | S | None | All pass, or each failure is written up |
-| 3.2 Keyboard play: enable the SDK driver, design hockey bindings (the game leans on the right stick for shots and dekes, so it needs keys, not the mouse), add an overlay section, save to the settings file | `src/nhllegacy_app.h`, `renderer/core/nhl_overlay.cpp`, `renderer/core/nhl_settings.h`, `src/input_block.cpp` | M | Analog skill-stick moves are awkward on keys; some may stay impractical | A full period played on keyboard only |
+| 3.2 ~~Keyboard play~~ — **dropped 2026-12-05, not a goal.** Was: enable the SDK driver, design hockey bindings (the game leans on the right stick for shots and dekes, so it needs keys, not the mouse), add an overlay section, save to the settings file | `src/nhllegacy_app.h`, `renderer/core/nhl_overlay.cpp`, `renderer/core/nhl_settings.h`, `src/input_block.cpp` | M | Analog skill-stick moves are awkward on keys; some may stay impractical | A full period played on keyboard only |
 | 3.3 Save test: settings, profile, roster edit, Be A Pro, GM mode — save, exit, relaunch, load | none (test only) | S | None | Every save type round-trips |
 | 3.4 Make exiting safe: refuse or delay "Exit Game" while a save is being written, or fix the hang in normal shutdown | `src/nhllegacy_app.h` (`on_exit`), SDK content code | M–L | The shutdown hang is inside the SDK | Exiting during a save never leaves a partial file |
 | 3.5 Document where saves live and how to back them up | `README.md` | S | None | Instructions tested by restoring a backup |
@@ -477,7 +477,7 @@ Nothing here is to be built in this phase. These are choices to make carefully w
 4. Add the missing patch to `scripts/setup_sdk.ps1` once it is confirmed to apply (task 1.3).
 5. Make `scripts/_env.bat` find any Visual Studio version (task 1.2).
 6. Stop requiring edits to `nhllegacy_manifest.toml` (task 1.4).
-7. Try keyboard play today with no code change by launching with `--mnk_mode=true` (INFERRED: cvars are accepted on the command line the same way `--game_data_root` is). This shows how far the SDK's driver gets before any design work.
+7. ~~Try keyboard play today with no code change~~ (dropped 2026-12-05 — keyboard play is not a goal) by launching with `--mnk_mode=true` (INFERRED: cvars are accepted on the command line the same way `--game_data_root` is). This shows how far the SDK's driver gets before any design work.
 8. ~~Update `docs/current-status.md` so it stops contradicting the other docs (jersey numbers, lighting, movie status, which build is canonical).~~ Done 2026-12-05: rewritten as the 1.0.0 snapshot; `docs/vulkan-migration-plan.md` marked historical with each item's outcome.
 9. Add an FSI check with a clear message (task 4.5).
 10. Delete the stray `build_out.txt` and `guest_stacks.txt` from the repo root, or move them under `docs/`.
@@ -491,7 +491,7 @@ Nothing here is to be built in this phase. These are choices to make carefully w
 3. Install Visual Studio 2022 Build Tools alongside VS 18, or adapt the scripts to VS 18? The first is the low-risk route; the second avoids another large install on a nearly full C: drive.
 4. Which drive should hold the toolchain and build output? C: has about 21 GB free; F: has about 141 GB.
 5. What does "full speed" mean to you: 60 fps like the menus, or the original console's rate during play? What display resolution and refresh rate?
-6. Which controller do you use, and how important is keyboard play in practice (full parity, or just "possible")?
+6. ~~Which controller do you use, and how important is keyboard play in practice?~~ Answered: an Xbox Wireless Controller; keyboard play is not needed (2026-12-05).
 7. Which modes matter most for "start to finish": a single game, a season, Be A Pro, GM mode?
 8. Do you have a way to capture reference footage (a real Xbox 360, or the PS3 copy already on this PC running under an emulator) for visual comparisons?
 9. Should fixes be offered back to `puckhead73/nhl-legacy-recomp`, or kept in this fork?

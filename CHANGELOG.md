@@ -31,6 +31,22 @@ version with the one before it.
 
 ## [Unreleased]
 
+### Changed
+
+- **Keyboard play is no longer a goal.** The controller is the supported input; `ROADMAP.md` and
+  `docs/current-status.md` mark the keyboard items as dropped.
+- **`ROADMAP.md` status table refreshed.** Thirteen rows still described 2026-11-16, before anything
+  was built (for example "Build prerequisites: mostly missing"). They now match today: the portable
+  toolchain, repeatable builds, booting and saves on this PC, the controller, audio, movies, read-back
+  and measured performance, and which game modes are still untested.
+
+### Fixed
+
+- **Controller rumble is reported to the game correctly.** The SDK's SDL input driver was written
+  for SDL2, where the rumble call returns 0 on success; with SDL3 it returns true on success, so
+  every working rumble was reported to the game as a failure (and an unsupported one as success).
+  The check is flipped in `sdk/rexglue-vp6-bridge-delta.patch`.
+
 ## [1.0.0] - 2026-12-05 — sticktoss 1.0.0, the first stable release of the fork
 
 The first version of the fork that builds reliably from source on a fresh PC and plays full games

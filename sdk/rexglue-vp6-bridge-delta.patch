@@ -493,6 +493,30 @@ index b0066e49..237054d0 100644
    // Get the pipeline.
    const HostFormatPair& host_format_pair = GetHostFormatPair(texture_key);
    bool host_format_is_signed;
+diff --git a/src/input/sdl/sdl_input_driver.cpp b/src/input/sdl/sdl_input_driver.cpp
+index bdef5857..b7de38d0 100644
+--- a/src/input/sdl/sdl_input_driver.cpp
++++ b/src/input/sdl/sdl_input_driver.cpp
+@@ -217,12 +217,15 @@ X_RESULT SDLInputDriver::SetState(uint32_t user_index, X_INPUT_VIBRATION* vibrat
+   }
+ 
+ #if SDL_VERSION_ATLEAST(2, 0, 9)
+-  if (SDL_RumbleGamepad(controller->sdl, vibration->left_motor_speed, vibration->right_motor_speed,
+-                        0)) {
++  // NHL fix: SDL3's SDL_RumbleGamepad returns true on success (SDL2's
++  // SDL_GameControllerRumble returned 0 on success), so the old
++  // "non-zero = failed" test reported every working rumble to the guest as
++  // a failure and an unsupported one as success.
++  if (!SDL_RumbleGamepad(controller->sdl, vibration->left_motor_speed,
++                         vibration->right_motor_speed, 0)) {
+     return X_ERROR_FUNCTION_FAILED;
+-  } else {
+-    return X_ERROR_SUCCESS;
+   }
++  return X_ERROR_SUCCESS;
+ #else
+   return X_ERROR_SUCCESS;
+ #endif
 diff --git a/src/kernel/xboxkrnl/xboxkrnl_io.cpp b/src/kernel/xboxkrnl/xboxkrnl_io.cpp
 index 3f1a8520..8808e909 100644
 --- a/src/kernel/xboxkrnl/xboxkrnl_io.cpp

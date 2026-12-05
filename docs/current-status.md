@@ -64,7 +64,7 @@ Listed in the CHANGELOG's 1.0.0 **Known issues** and tracked in the ROADMAP. In 
 - audio blips and a wrong menu scroll sound
 - odd puck and goal behaviour seen only with V-Sync off
 - rumble reported as failure
-- keyboard play not set up; tutorial and long modes untested
+- tutorial and long modes untested (keyboard play is not a goal; the controller is the supported input)
 - closing the window kills the game at once: quit with **F1 → Exit Game**
 - the overlay's **Lighting / Color Grade** section does nothing in builds made from source: its SDK
   pass is only in the original v0.6.0 release's runtime, not in any public patch.
