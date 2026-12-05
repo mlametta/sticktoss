@@ -77,3 +77,7 @@
 # === Machine-specific local settings (written by scripts/setup_toolchain.ps1 / scripts/_codegen.bat) ===
 /scripts/_env.local.bat
 /nhllegacy_manifest.local.toml
+
+# Local play / installer folders (contain built game files; the play folder holds
+# a copy of EA game data). Never commit.
+/dist/
