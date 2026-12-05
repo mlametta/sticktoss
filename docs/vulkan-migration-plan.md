@@ -1,5 +1,19 @@
 # Migration plan — carrying the high-cut/beta work onto the SDK Vulkan backend
 
+> **Historical — the migration is complete. Outcome recorded 2026-12-05 (sticktoss 1.0.0).**
+> This plan is kept for context; for what is current see [current-status.md](current-status.md)
+> and the project's `ROADMAP.md`.
+>
+> | Item | Outcome |
+> |---|---|
+> | Move to the SDK Vulkan backend (`fsi`) | **Done.** It is the default renderer; no environment variable needed. |
+> | D1 signed BC5/DXN normals | **Shipped** in `sdk/rexglue-vulkan-nhl-legacy-bd9b519.patch`. Equipment renders correctly. |
+> | D2 cube-reflection sanitizer | **Reverted.** The patch notes shader `kVersion` 13 as "a reverted cube experiment" (14 is the jersey-font fix). No reflection problems reported in play since; revisit only if shiny equipment looks wrong. |
+> | D3 jersey numbers/names | **Working.** The `exp_adjust` word-3 fix is in the title patch; names and numbers are visible in play screenshots (2026-11/12). |
+> | D4 lighting/shading | **No defect seen** in any 2026-11/12 play session. Not compared against a console capture. |
+> | `readback_resolve=full` for equipment | **Replaced** by "safe fast" read-back in 1.0.0 (same correctness, far fewer GPU waits). |
+> | Injection live-correlation hook | **Not done**; only needed for texture-mod authoring. Out of scope for now. |
+
 Date: 2026-06-16. Follows [vulkan-rov-backend-spike-findings.md](vulkan-rov-backend-spike-findings.md)
 (spike = GO; gameplay renders on the Vulkan **fsi** path). Answers: *what of the completed
 beta/high-cut work carries over, and how?*

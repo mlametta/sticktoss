@@ -99,7 +99,7 @@ A native PC port of NHL Legacy (Xbox 360), made by static recompilation with the
 | Recompiled code | Works on tested paths; crash risk on untested paths | A call to a function the recompiler never registered is fatal ("Call to invalid or unregistered function" → abort; described at the top of `src/diag_hooks.cpp`). Over 300 such functions were already found and added by hand. Open report of a crash after tutorial step 1 ([puckhead73/nhl-legacy-recomp#3](https://github.com/puckhead73/nhl-legacy-recomp/issues/3)). | INFERRED |
 | Graphics — renderer | Vulkan "fsi" path is the baseline | `docs/current-status.md`; `OnPreSetup` forces `render_target_path_vulkan=fsi` | VERIFIED |
 | Graphics — GPU requirement | Met on this PC | `vulkaninfo` lists `VK_EXT_fragment_shader_interlock` on the RTX 2070. GPUs without it get a black screen in matches ([puckhead73/nhl-legacy-recomp#9](https://github.com/puckhead73/nhl-legacy-recomp/issues/9)). | VERIFIED |
-| Graphics — correctness | Believed good; two items disputed | Net, equipment, jersey font fixes are in code/patches. Jersey numbers and lighting/gamma are "fixed and user-verified" in `docs/vulkan-rov-backend-spike-findings.md` but still "open" in `docs/current-status.md` and `docs/vulkan-migration-plan.md`. | INFERRED / UNKNOWN for the two disputed items |
+| Graphics — correctness | Good in play | Net, equipment, jersey font fixes are in code/patches. Jersey names and numbers render in play screenshots (2026-11/12); no lighting defect seen in any session. `docs/current-status.md` and `docs/vulkan-migration-plan.md` updated 2026-12-05 to agree. | VERIFIED in play (jersey numbers); lighting not compared against a console |
 | Textures | Depend on a size-based workaround | Goalie/player equipment is composited at run time and must be read back from the GPU; `OnPreSetup` sets `readback_resolve=full` and `NHL_VK_READBACK_MAX_LEN=3000000`. Above 2x supersampling they turn black, so the slider is capped at 2x. | VERIFIED (code) / INFERRED (visual result) |
 | Movies | Worked around, not fixed | The recompiled VP6 decoder is wrong; `src/vp6_bridge.cpp` replaces its output with `ffmpeg.exe` frames (on by default). It needs `ffmpeg.exe`, loose movie files, and an SDK patch that `scripts/setup_sdk.ps1` does not apply. | VERIFIED (code) / INFERRED (a from-source build shows corrupted movies) |
 | Audio | No documented testing | SDK has XMA decoding and SDL output. The only project evidence is the crackle fix. One user reports stuttery movie playback. | UNKNOWN |
@@ -152,7 +152,7 @@ Polish rather than blockers: movie playback in from-source builds, the disputed 
 
 ### Graphics and textures
 
-- Jersey numbers and lighting/gamma: status disputed between docs. (UNKNOWN)
+- Jersey numbers and lighting/gamma: jersey names and numbers render in play (VERIFIED from screenshots); lighting looks normal but was never compared against a console capture (INFERRED). The docs no longer disagree (updated 2026-12-05).
 - Equipment textures rely on a byte-size threshold to decide what to read back. Anything composited above 3 MB would silently break. (VERIFIED code / INFERRED risk)
 - Shadows are aliased; softening options exist but default off. (INFERRED — v0.4.0 release notes)
 - Boot shows green/red frames around 40–45 s. (INFERRED — `docs/vulkan-rov-backend-spike-findings.md`)
@@ -417,7 +417,7 @@ The dev build (`out\build\win-amd64-vk-ffx`, RelWithDebInfo) keeps its saves and
 
 | Task | Files | Diff. | Risk | Verify |
 |---|---|---|---|---|
-| 4.1 Settle the jersey-number and lighting items with side-by-side screenshots against a reference | `docs/current-status.md` | S | Needs a trusted reference (console capture or emulator) | Docs agree with each other and with the screenshots |
+| 4.1 Settle the jersey-number and lighting items with side-by-side screenshots against a reference — **docs part DONE 2026-12-05** (they agree; jersey numbers seen in play). Left: a lighting comparison against a console capture, if one becomes available | `docs/current-status.md` | S | Needs a trusted reference (console capture or emulator) | Docs agree with each other and with the screenshots |
 | 4.2 Visual sweep of every arena, team, camera, replay and menu | `scripts/_vkshot.ps1`, `tools/parity_diff.py` | M | Time-consuming | No missing, black or corrupted textures in the checklist |
 | 4.3 Replace the size-based readback rule with one keyed on what the surface is | `src/nhllegacy_app.h`, `sdk/` patch (Vulkan resolve path) | L | Easy to regress equipment textures | Equipment correct at 1x and 2x; no size threshold in the code |
 | 4.4 Movies correct in a from-source build | task 1.3, `src/vp6_bridge.cpp`, `release/fetch_ffmpeg.ps1` | S–M | Uncovered movie format | Intro, menus and arena scoreboard play cleanly |
@@ -478,7 +478,7 @@ Nothing here is to be built in this phase. These are choices to make carefully w
 5. Make `scripts/_env.bat` find any Visual Studio version (task 1.2).
 6. Stop requiring edits to `nhllegacy_manifest.toml` (task 1.4).
 7. Try keyboard play today with no code change by launching with `--mnk_mode=true` (INFERRED: cvars are accepted on the command line the same way `--game_data_root` is). This shows how far the SDK's driver gets before any design work.
-8. Update `docs/current-status.md` so it stops contradicting the other docs (jersey numbers, lighting, movie status, which build is canonical).
+8. ~~Update `docs/current-status.md` so it stops contradicting the other docs (jersey numbers, lighting, movie status, which build is canonical).~~ Done 2026-12-05: rewritten as the 1.0.0 snapshot; `docs/vulkan-migration-plan.md` marked historical with each item's outcome.
 9. Add an FSI check with a clear message (task 4.5).
 10. Delete the stray `build_out.txt` and `guest_stacks.txt` from the repo root, or move them under `docs/`.
 

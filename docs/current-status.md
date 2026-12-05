@@ -1,75 +1,92 @@
-# Current status — the primary baseline
+# Current status — sticktoss 1.0.0
 
-**Decided 2026-06-16.** The **SDK-native Vulkan backend on the `fsi` render-target path** is the
-project's primary renderer and build target. **All future development builds off this.** It renders
-NHL Legacy at high-cut correctness with real-time framerates (~30–84 fps gameplay vs the high-cut
-path's ~3 fps).
+**Updated 2026-12-05**, for the **1.0.0** release of the fork (branch `1.0.0`, tag `v1.0.0`;
+`master` takes new work). This page is the short "what is current" snapshot. The detail lives in:
 
-This document is the authoritative pointer to "what is current." Older design docs in `docs/` are
-historical context for how we got here.
+- [`../ROADMAP.md`](../ROADMAP.md) — status review, every test session with its measurements, open
+  problems and the plan toward fully stable play.
+- [`../CHANGELOG.md`](../CHANGELOG.md) — what changed in each version since the upstream v0.6.0 base.
+
+Older design docs in `docs/` (including the
+[Vulkan migration plan](vulkan-migration-plan.md)) are historical context for how the port got
+here. Where they disagree with this page, this page and the ROADMAP win.
 
 ## The renderer
 
-- **Backend:** SDK native `vulkan::VulkanGraphicsSystem`, subclassed as `NhlVkCommandProcessor`
-  ([renderer/core/nhl_vk_backend.cpp](../renderer/core/nhl_vk_backend.cpp) / `.h`).
-- **Render-target path:** `fsi` (`Path::kPixelShaderInterlock` — the per-tile EDRAM/ROV-equivalent).
-  Selected by `NHL_VK_BACKEND=1`; `NHL_VK_RT_PATH` defaults to `fsi`. **Do not use `rov`/`rtv`** —
-  they fall through to `kHostRenderTargets` and render the in-game 3D scene black.
-- **rexglue SDK:** built from source with `REXGLUE_USE_VULKAN=ON` at `E:\Tools\rexglue-sdk\src`
-  (the published win-amd64 zips ship Vulkan OFF). Title-specific correctness fixes live as patches
-  in that source tree — see [rexglue-vulkan-nhl-legacy.patch](rexglue-vulkan-nhl-legacy.patch).
+- **Backend:** the SDK's own Vulkan renderer, subclassed by the game in
+  [`renderer/core/nhl_vk_backend.cpp`](../renderer/core/nhl_vk_backend.cpp) /
+  [`nhl_graphics_system.cpp`](../renderer/core/nhl_graphics_system.cpp). It is the **default**;
+  no environment variable is needed. `NHL_VK_BACKEND_OFF=1` falls back to the old D3D12 path, which
+  draws the in-game 3D scene black and only exists for GPUs without fragment-shader interlock.
+- **Render-target path:** `fsi` (`Path::kPixelShaderInterlock`, the per-tile EDRAM equivalent),
+  the default. Other values (`rov`, `rtv`) fall through to host render targets and draw the 3D scene
+  black. The GPU must support `VK_EXT_fragment_shader_interlock` (an RTX 2070 does).
+- **ReXGlue SDK:** built from source by the project at `third_party/rexglue-sdk`, pinned to
+  `bd9b519`, with three patches applied in order by
+  [`../scripts/setup_sdk.ps1`](../scripts/setup_sdk.ps1):
+  1. [`../sdk/rexglue-vulkan-nhl-legacy-bd9b519.patch`](../sdk/rexglue-vulkan-nhl-legacy-bd9b519.patch)
+     — title fixes: signed BC5/DXN equipment normal maps, jersey font (`exp_adjust` word 3), the
+     resolve read-back path and its 3 MB size gate, GPU selection, shadow filtering.
+  2. [`../sdk/rexglue-codegen-bcctr-tail-fix.patch`](../sdk/rexglue-codegen-bcctr-tail-fix.patch)
+     — an upstream recompiler fix newer than the pin.
+  3. [`../sdk/rexglue-vp6-bridge-delta.patch`](../sdk/rexglue-vp6-bridge-delta.patch) — the movie
+     bridge's file-open hook, the shared-memory race fixes with the dirty-block page refresh, and the
+     "safe fast" resolve read-back.
 
-## What's in the baseline
+## Runtime defaults that matter (set in `src/nhllegacy_app.h`)
 
-- **Net transparency fix** — the FSI path doesn't cull on alpha-to-coverage, so the rink net
-  rendered opaque; emulated via alpha-test in `nhl_vk_backend.cpp` (commit `f667ccd`).
-- **SDK source patches** — exp_adjust word-3 (jersey font), `readback_resolve=full` (equipment),
-  signed BC5/DXN normal maps.
-- **In-game enhancements overlay** — ImGui settings/perf HUD/supersampling on the Vulkan path.
-- **Color-grade post-process** — live "Lighting / Color Grade" overlay section (exposure/contrast/
-  saturation/brightness/white-balance/filmic tone-map) as a compute pass after the swap gamma-apply;
-  `present_grade_*` cvars, identity-default no-op (commit `768c484`).
-- **Perf toolchain** — Release+LTO+PGO+native build is the #1 lever; supersampling ~free.
+| Setting | Default | Why | Override |
+|---|---|---|---|
+| 60 Hz pacing ("V-Sync") | on | The game's timing expects the console's 60 Hz tick. This is the emulated guest vblank, not the monitor; frames are shown immediately. | `NHL_VK_NO_VSYNC=1` (measuring only) |
+| Windows timer | 1 ms | The 60 Hz pacing sleeps in 1 ms steps that Windows otherwise rounds to ~15.6 ms. | `NHL_TIMER_1MS=0` |
+| Resolve read-back | `fast` ("safe fast") + 3 MB size gate | Equipment images are built on the GPU and read back; steady targets use the previous frame's copy, everything else waits. | `NHL_VK_READBACK_MODE=full\|fast\|some\|none`, `NHL_VK_READBACK_MAX_LEN` |
+| Audio queue | 16 frames | Rides through frame-pacing hitches. | `NHL_AUDIO_MAXQFRAMES` |
+| Internal resolution | 1280×720 (integer scale up to 2×) | The 360's native resolution; above 2× equipment goes black. | overlay / `draw_resolution_scale_*` |
 
-## Superseded / reference-only
+Diagnostics that cost nothing when off: `NHL_VK_RB_LOG=1` (read-back summary every 5 s),
+`NHL_VK_RB_SKIP`, `NHL_VK_RB_FAST_UNSAFE=1`, and the `[nhl-vk-fps]` line the game logs every second.
 
-The **high-cut plume path** (`gpu/hooks/`, `NHL_HIGHCUT*`) and the **beta owned-D3D12 takeover**
-(`NHL_BACKEND=beta`) are **no longer the development surface**. They proved the rendering model and
-remain useful as a *correctness* ground truth for A/B comparison, but new work targets the Vulkan
-backend, not these.
+## What works (measured on an i7-9700 + RTX 2070, 165 Hz monitor)
+
+- Builds from source on a clean PC with the portable toolchain; no Visual Studio needed.
+- Full exhibition games start to finish, controller input, saves across restarts.
+- Correct text, intro logo, equipment (helmets, goalie gear), jersey names and numbers, net
+  transparency.
+- **60 fps in live play with V-Sync on:** median 59.1 fps, 60% of gameplay seconds at 60. Replays
+  and cutscenes run at exactly 30 by the game's own design. Game speed is real time.
+
+## Known problems
+
+Listed in the CHANGELOG's 1.0.0 **Known issues** and tracked in the ROADMAP. In short:
+
+- the heaviest scenes can dip to about 40 fps
+- striped replay-transition logo (VP6 movie)
+- audio blips and a wrong menu scroll sound
+- odd puck and goal behaviour seen only with V-Sync off
+- rumble reported as failure
+- keyboard play not set up; tutorial and long modes untested
+- closing the window kills the game at once: quit with **F1 → Exit Game**
+- the overlay's **Lighting / Color Grade** section does nothing in builds made from source: its SDK
+  pass is only in the original v0.6.0 release's runtime, not in any public patch.
 
 ## Build & run
 
-**THE canonical build is `-vk-ffx` (FidelityFX on).** Decided 2026-06-17. There is ONE game
-source tree (`E:\Repositories\nhl-legacy-recomp`, `master`) and ONE SDK source tree
-(`E:\Tools\rexglue-sdk\src`); the `-vk` vs `-vk-ffx` split is only two CMake output dirs + two SDK
-install prefixes, NOT divergent source. FFX is opt-in at runtime (default `present_effect=bilinear`
-≡ non-FFX), so `-vk-ffx` is a strict superset of the old plain `-vk` build, which is **retired**.
-Every dev instance must build `-vk-ffx` so no compiled binary goes stale.
+From the repo root, after `scripts\setup_toolchain.ps1` (once) and `scripts\setup_sdk.ps1`:
 
-All dev/build scripts live under `scripts/` (run them from the repo root):
 ```
-scripts\_ffx_sdk_build_install.bat   # SDK -> out/install/win-amd64-ffx  (only when patching rexglue source)
-scripts\_game_ffx_build.bat          # game -> out/build/win-amd64-vk-ffx
+scripts\_ffx_sdk_configure.bat + _ffx_sdk_build_install.bat   # SDK -> third_party/rexglue-sdk/out/install/win-amd64-ffx
+scripts\_codegen.bat                                           # recompiled game code -> generated/
+scripts\_game_ffx_build.bat                                    # dev build      -> out/build/win-amd64-vk-ffx
+scripts\_build_vk_opt.bat configure, then build                # optimized      -> out/build/win-amd64-vk-opt
+scripts\_build_vk_pgogen.bat / _build_vk_pgo.bat               # profile-tuned  -> out/build/win-amd64-vk-pgo
 ```
-Canonical exe: `out\build\win-amd64-vk-ffx\nhllegacy.exe`. Run on the Vulkan path with
-`NHL_VK_BACKEND=1` (defaults to `fsi`). Diagnostic driver: `scripts\_vknet.ps1`.
 
-- `scripts\_build_vk.bat` is now a **deprecation shim** that redirects to `scripts\_game_ffx_build.bat`.
-- Optimized/PGO release builds (`scripts\_build_vk_opt.bat`, `_build_vk_pgo.bat`, `_build_vk_pgogen.bat`)
-  link the **FFX** SDK install (`E:/Tools/rexglue-sdk/src/out/install/win-amd64-ffx`).
-- **Consolidation complete (2026-06-17):** the stale non-FFX build dirs
-  (`out/build/win-amd64-vk{,-opt,-pgo,-pgogen}`) and the non-FFX SDK install
-  (`.../src/out/install/win-amd64`) have been deleted. The only Vulkan build dir is
-  `win-amd64-vk-ffx` and the only SDK install is `win-amd64-ffx`; everything links FFX.
+The full order, with timings and gotchas, is in the ROADMAP under "First build on this PC" and
+"PGO build on this PC". Run `nhllegacy.exe` with `--game_data_root <extracted game>` (and
+optionally `--user_data_root` / `--cache_root` for saves and the shader cache).
 
 ## Release
 
-Packaged by [release/package.ps1](../release/package.ps1) (`-Version X.Y.Z`): defaults to the
-prebuilt `win-amd64-vk-ffx` dir (auto `-SkipBuild`, since vk has no cmake preset). **v0.1.0** is
-tagged and pushed to `origin`. See the [release-pipeline memory] / `out/release/RELEASE-NOTES-*.md`.
-
-## Active / open
-
-Tracked in [vulkan-migration-plan.md](vulkan-migration-plan.md): jersey numbers (D3), lighting/gamma
-(D4), Phase-B enhancement hooks, and fps verification under dense gameplay.
+The fork's releases are tagged `vX.Y.Z` (first: **v1.0.0**). The upstream project's packaging script,
+[`../release/package.ps1`](../release/package.ps1), is unchanged and has not been used for a fork
+release yet.

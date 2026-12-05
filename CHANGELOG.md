@@ -31,6 +31,19 @@ version with the one before it.
 
 ## [Unreleased]
 
+### Changed
+
+- **`docs/current-status.md` rewritten for 1.0.0.** It still described the original developer's
+  June setup (drive `E:` paths, Vulkan behind `NHL_VK_BACKEND=1`, read-back mode "full", release
+  v0.1.0, jersey numbers and lighting "open"). It now lists the current renderer, SDK patches,
+  runtime defaults and their overrides, what works, the known problems, and how to build, and points
+  to `ROADMAP.md` and this changelog for detail.
+- **`docs/vulkan-migration-plan.md` marked historical**, with a table of how each item turned out:
+  the move to Vulkan is done, the equipment normal-map fix shipped, the reflection fix was reverted,
+  jersey numbers work, no lighting defect has been seen.
+- **`ROADMAP.md`**: the jersey-number and lighting items and the "docs contradict each other" quick
+  win are marked as settled.
+
 ## [1.0.0] - 2026-12-05 — sticktoss 1.0.0, the first stable release of the fork
 
 The first version of the fork that builds reliably from source on a fresh PC and plays full games
