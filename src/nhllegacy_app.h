@@ -208,8 +208,17 @@ class NhllegacyApp : public rex::ReXApp {
       // sample stale garbage (green/striped pads). Mirror the beta D3D12 fix
       // (readback_resolve=full + the backend enable) on Vulkan. NHL_VK_NO_READBACK
       // disables it for A/B.
+      //
+      // Mode "fast" (was "full", 2026-12-05). With the SDK's "safe fast" rule
+      // (sdk/rexglue-vp6-bridge-delta.patch), targets redrawn exactly once per
+      // frame use the previous frame's finished copy (no GPU drain), and every
+      // other target - one-off equipment composites, a scratch target reused
+      // several times per frame - still reads back synchronously like "full".
+      // Measured with V-Sync on (full games, gameplay seconds): "full" median
+      // 52.2 fps / 26% at 60; safe "fast" 59.1 fps / 60% at 60, equipment
+      // correct. NHL_VK_READBACK_MODE=full|fast|some|none overrides at runtime.
       if (!std::getenv("NHL_VK_NO_READBACK")) {
-        REXCVAR_SET(readback_resolve, std::string("full"));
+        REXCVAR_SET(readback_resolve, std::string("fast"));
         REXCVAR_SET(vulkan_readback_resolve, true);
         // Size-gated readback (the SDK honors NHL_VK_READBACK_MAX_LEN in the Vulkan
         // resolve path): kFull does a full GPU drain per resolve so the CPU memcpy
@@ -224,7 +233,7 @@ class NhllegacyApp : public rex::ReXApp {
         if (!std::getenv("NHL_VK_READBACK_MAX_LEN")) {
           _putenv_s("NHL_VK_READBACK_MAX_LEN", "3000000");
         }
-        REXLOG_INFO("[nhl-vk] resolve readback enabled (readback_resolve=full, "
+        REXLOG_INFO("[nhl-vk] resolve readback enabled (readback_resolve=fast, "
                     "size gate {} B)",
                     std::getenv("NHL_VK_READBACK_MAX_LEN"));
       }

@@ -71,11 +71,35 @@ $patches = @(
 )
 $lfDir = Join-Path $repo "out\sdk-patches-lf"
 New-Item -ItemType Directory -Force $lfDir | Out-Null
-foreach ($src in $patches) {
-    $pname = Split-Path -Leaf $src
-    $p = Join-Path $lfDir $pname
+$lfPatches = foreach ($src in $patches) {
+    $p = Join-Path $lfDir (Split-Path -Leaf $src)
     $text = [System.IO.File]::ReadAllText($src) -replace "`r`n", "`n"
     [System.IO.File]::WriteAllText($p, $text, (New-Object System.Text.UTF8Encoding($false)))
+    $p
+}
+# Whole-stack check first: build "pin + every patch in order" in a scratch git
+# index and compare the working tree against it. A per-patch reverse check
+# cannot do this once a later patch edits lines next to an earlier patch's
+# hunks (the delta patch's readback changes sit inside the title patch's
+# resolve-readback code), so it would report a correctly patched tree as
+# "modified".
+$stackIndex = Join-Path $lfDir "stack-check.index"
+Remove-Item -Force $stackIndex -ErrorAction SilentlyContinue
+$prevIndex = $env:GIT_INDEX_FILE
+$env:GIT_INDEX_FILE = $stackIndex
+$stackOk = (Invoke-GitQuiet -C $SdkDir read-tree $Pin) -eq 0
+foreach ($p in $lfPatches) {
+    if ($stackOk) { $stackOk = (Invoke-GitQuiet -C $SdkDir apply --cached $p) -eq 0 }
+}
+if ($stackOk) { $stackOk = (Invoke-GitQuiet -C $SdkDir diff --quiet --ignore-submodules) -eq 0 }
+if ($null -eq $prevIndex) { Remove-Item Env:GIT_INDEX_FILE } else { $env:GIT_INDEX_FILE = $prevIndex }
+Remove-Item -Force $stackIndex -ErrorAction SilentlyContinue
+if ($stackOk) {
+    Write-Host "[sdk] all $($lfPatches.Count) patches already applied - OK"
+    $lfPatches = @()
+}
+foreach ($p in $lfPatches) {
+    $pname = Split-Path -Leaf $p
     if ((Invoke-GitQuiet -C $SdkDir apply --check $p) -eq 0) {
         git -C $SdkDir apply $p
         if ($LASTEXITCODE -ne 0) { throw "$pname apply failed" }

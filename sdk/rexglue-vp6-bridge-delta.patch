@@ -205,10 +205,18 @@ index 333becb8..5cb4e40a 100644
  
    return std::make_pair(page_first << page_size_log2_, (page_last - page_first + 1)
 diff --git a/src/graphics/vulkan/command_processor.cpp b/src/graphics/vulkan/command_processor.cpp
-index dee68d1d..166a6e7d 100644
+index dee68d1d..6b08d413 100644
 --- a/src/graphics/vulkan/command_processor.cpp
 +++ b/src/graphics/vulkan/command_processor.cpp
-@@ -3487,10 +3487,13 @@ VulkanCommandProcessor::ScratchBufferAcquisition VulkanCommandProcessor::Acquire
+@@ -11,6 +11,7 @@
+ 
+ #include <algorithm>
+ #include <array>
++#include <chrono>
+ #include <cmath>
+ #include <cstdint>
+ #include <cstdio>
+@@ -3487,10 +3488,13 @@ VulkanCommandProcessor::ScratchBufferAcquisition VulkanCommandProcessor::Acquire
    VkDeviceMemory new_scratch_buffer_memory;
    VkBuffer new_scratch_buffer;
    // VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT for
@@ -224,6 +232,156 @@ index dee68d1d..166a6e7d 100644
            ui::vulkan::util::MemoryPurpose::kDeviceLocal, new_scratch_buffer,
            new_scratch_buffer_memory)) {
      REXGPU_ERROR("VulkanCommandProcessor: Failed to create a {} MB scratch GPU buffer", size >> 20);
+@@ -4497,7 +4501,75 @@ bool VulkanCommandProcessor::IssueCopy_ReadbackResolvePath() {
+     }
+   }
+ 
+-  if (size_skip) {
++  // Diagnostic (NHL_VK_RB_LOG): every ~5 s, log one line per resolve
++  // destination seen in that window - address, size, resolves, resolves per
++  // frame, whether the size gate keeps it (CPU readback + full GPU drain), and
++  // the total time the CP thread spent blocked in that destination's drains.
++  // Used to find which kept readbacks the guest really needs.
++  // NHL_VK_RB_SKIP=<hex>[,<hex>...]: test-only - skip the CPU readback for
++  // these destination addresses as if they were above the size gate.
++  // Single CP worker thread, so plain statics are safe.
++  struct NhlRbDest {
++    uint32_t max_len = 0;
++    uint32_t resolves = 0;
++    uint32_t kept = 0;
++    uint32_t syncs = 0;
++    double drain_ms = 0.0;
++  };
++  static int s_rb_log = -1;
++  static std::unordered_map<uint32_t, NhlRbDest> s_rb_window;
++  static std::vector<uint32_t> s_rb_skip;
++  static std::chrono::steady_clock::time_point s_rb_window_start;
++  static uint64_t s_rb_window_frame = 0;
++  if (s_rb_log < 0) {
++    s_rb_log = std::getenv("NHL_VK_RB_LOG") ? 1 : 0;
++    if (const char* e = std::getenv("NHL_VK_RB_SKIP"); e && *e) {
++      const char* p = e;
++      while (*p) {
++        char* end = nullptr;
++        uint32_t a = uint32_t(std::strtoul(p, &end, 16));
++        if (end == p) break;
++        s_rb_skip.push_back(a);
++        p = (*end == ',') ? end + 1 : end;
++      }
++      REXGPU_INFO("[nhl-rb-skip] skipping readback for {} destination(s)", s_rb_skip.size());
++    }
++    s_rb_window_start = std::chrono::steady_clock::now();
++    s_rb_window_frame = frame_current_;
++  }
++  const bool list_skip =
++      !s_rb_skip.empty() &&
++      std::find(s_rb_skip.begin(), s_rb_skip.end(), written_address) != s_rb_skip.end();
++  NhlRbDest* rb_dest = nullptr;
++  if (s_rb_log) {
++    rb_dest = &s_rb_window[written_address];
++    rb_dest->max_len = std::max(rb_dest->max_len, written_length);
++    ++rb_dest->resolves;
++    if (!size_skip && !list_skip) ++rb_dest->kept;
++    auto now = std::chrono::steady_clock::now();
++    double secs = std::chrono::duration<double>(now - s_rb_window_start).count();
++    if (secs >= 5.0) {
++      uint64_t frames = std::max<uint64_t>(1, frame_current_ - s_rb_window_frame);
++      double total_drain = 0.0;
++      for (const auto& kv : s_rb_window) total_drain += kv.second.drain_ms;
++      REXGPU_INFO("[nhl-rb-log] window {:.1f}s frames={} dests={} drain_total={:.0f}ms ({:.1f}ms/frame)",
++                  secs, frames, s_rb_window.size(), total_drain, total_drain / double(frames));
++      std::vector<std::pair<uint32_t, NhlRbDest>> sorted(s_rb_window.begin(), s_rb_window.end());
++      std::sort(sorted.begin(), sorted.end(),
++                [](const auto& a, const auto& b) { return a.second.drain_ms > b.second.drain_ms; });
++      for (const auto& [addr, d] : sorted) {
++        REXGPU_INFO("[nhl-rb-log]   dest=0x{:08X} len={}KB resolves={} per_frame={:.2f} kept={} syncs={} drain={:.1f}ms",
++                    addr, d.max_len / 1024, d.resolves, double(d.resolves) / double(frames), d.kept,
++                    d.syncs, d.drain_ms);
++      }
++      s_rb_window.clear();
++      rb_dest = nullptr;  // the map was cleared; this resolve is already counted
++      s_rb_window_start = now;
++      s_rb_window_frame = frame_current_;
++    }
++  }
++
++  if (size_skip || list_skip) {
+     return true;  // GPU-side resolve already done; skip the CPU readback + drain
+   }
+ 
+@@ -4729,11 +4801,70 @@ bool VulkanCommandProcessor::IssueCopy_ReadbackResolvePath() {
+ 
+   bool use_delayed_sync =
+       readback_mode == ReadbackResolveMode::kFast || readback_mode == ReadbackResolveMode::kSome;
++
++  // NHL "safe fast" (default for kFast; NHL_VK_RB_FAST_UNSAFE=1 restores the
++  // stock behaviour). Stock kFast always hands the guest the OTHER slot of this
++  // destination's double buffer: the previous resolve of the same address.
++  // That is right only for a target redrawn exactly once every frame (one
++  // frame stale). For a target resolved several times per frame (a scratch
++  // target reused for several composites) or only now and then (one-off
++  // equipment composites), the previous resolve is different content, so the
++  // guest gets another player's or an old image - seen 2026-12-04 as one
++  // helmet composited wrong for a whole game. Stock kFast also never checked
++  // that the GPU had finished writing that slot. So: take the delayed path
++  // only when this destination was resolved exactly once in the previous
++  // frame and once so far in this one, AND the slot's copy has completed;
++  // otherwise read back synchronously (full drain), as kFull does.
++  // Single CP worker thread, so plain statics are safe.
++  if (readback_mode == ReadbackResolveMode::kFast) {
++    static int s_fast_unsafe = -1;
++    if (s_fast_unsafe < 0) {
++      s_fast_unsafe = std::getenv("NHL_VK_RB_FAST_UNSAFE") ? 1 : 0;
++      REXGPU_INFO("[nhl-rb] fast readback mode: {}",
++                  s_fast_unsafe ? "stock (unsafe)" : "safe (steady once-per-frame targets only)");
++    }
++    if (!s_fast_unsafe) {
++      struct NhlRbCadence {
++        uint64_t last_frame = 0;
++        uint32_t count_this_frame = 0;
++        uint32_t count_prev_frame = 0;
++        uint64_t slot_submission[2] = {0, 0};
++      };
++      static std::unordered_map<uint64_t, NhlRbCadence> s_cadence;
++      NhlRbCadence& c = s_cadence[resolve_key];
++      if (c.last_frame != frame_current_) {
++        c.count_prev_frame = (c.last_frame + 1 == frame_current_) ? c.count_this_frame : 0;
++        c.count_this_frame = 0;
++        c.last_frame = frame_current_;
++      }
++      ++c.count_this_frame;
++      const uint32_t other = 1 - write_index;
++      const bool steady = c.count_prev_frame == 1 && c.count_this_frame == 1;
++      const bool other_done =
++          c.slot_submission[other] != 0 && c.slot_submission[other] <= submission_completed_;
++      // The copy into write_index was just recorded in the current submission.
++      c.slot_submission[write_index] = GetCurrentSubmission();
++      if (!steady || !other_done) {
++        use_delayed_sync = false;
++      }
++    }
++  }
++
+   uint32_t read_index = write_index;
+   if (use_delayed_sync) {
+     read_index = 1 - write_index;
+-  } else if (!AwaitAllQueueOperationsCompletion()) {
+-    return true;
++  } else {
++    if (rb_dest) ++rb_dest->syncs;
++    auto drain_start = std::chrono::steady_clock::now();
++    bool drained = AwaitAllQueueOperationsCompletion();
++    if (rb_dest) {
++      rb_dest->drain_ms +=
++          std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - drain_start)
++              .count();
++    }
++    if (!drained) {
++      return true;
++    }
+   }
+ 
+   bool is_cache_miss = false;
 diff --git a/src/graphics/vulkan/shared_memory.cpp b/src/graphics/vulkan/shared_memory.cpp
 index b52ae15a..f8337d70 100644
 --- a/src/graphics/vulkan/shared_memory.cpp
