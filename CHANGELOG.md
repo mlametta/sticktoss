@@ -1,0 +1,136 @@
+# Changelog
+
+All notable changes to sticktoss are documented in this file. Newest first.
+
+sticktoss is a fork of [puckhead73/nhl-legacy-recomp](https://github.com/puckhead73/nhl-legacy-recomp),
+a static recompilation of NHL Legacy (Xbox 360) into a native Windows game. The fork starts from
+that project's **v0.6.0** release; everything after it is listed here.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
+adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). From 1.0.0 on, a release
+with anything **Added**, **Changed**, **Deprecated** or **Removed** raises the minor version
+(1.0.0 → 1.1.0); a release with only **Fixed** or **Security** fixes, documentation or dependency
+updates raises the patch version (1.0.0 → 1.0.1); a change that needs you to do something when
+updating (a setting to change, saves to move, a new build step) raises the major version
+(1.x → 2.0.0). Each version is tagged in git (`v1.0.0`), and the links at the bottom compare each
+version with the one before it.
+
+## Branches
+
+| Branch   | What it holds                                                                    |
+|----------|----------------------------------------------------------------------------------|
+| `1.0.0`  | The known-good 1.0.0 build, frozen. Use it to get back to a version that works.  |
+| `master` | Ongoing work. New changes land here first, under **[Unreleased]** below.         |
+
+## Milestones
+
+| Versions | Milestone                                                                          |
+|----------|------------------------------------------------------------------------------------|
+| 0.6.0    | Upstream release this fork starts from (puckhead73/nhl-legacy-recomp)              |
+| 1.0.0    | Builds on any PC from one folder; matches and beats the release's speed (current)  |
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-05 — sticktoss 1.0.0, the first stable release of the fork
+
+The first version of the fork that builds reliably from source on a fresh PC and plays full games
+smoothly at 60 fps with V-Sync on. Coming from upstream **v0.6.0**, the highlights:
+
+- **Builds without Visual Studio**: one script downloads a pinned toolchain into a single folder,
+  and the SDK patches apply reliably.
+- **Text and the intro logo render correctly** in builds made from source; both were broken in the
+  first from-source builds.
+- **Faster than the v0.6.0 release**: our own engine file had been ~30% slower than the release's;
+  now it is level with it, and the default read-back mode removes most of the remaining waits.
+- **Steady 60 fps with V-Sync on** in live play on the test PC (i7-9700 + RTX 2070): median
+  59.1 fps and 60% of gameplay seconds at 60, up from 42.6 fps and 22%.
+
+Measured on full games with V-Sync on, PGO build, gameplay seconds only:
+
+| Build                                 | Median fps | At 60 fps | Under 25 fps |
+|---------------------------------------|-----------:|----------:|-------------:|
+| First from-source PGO build           | 32.5       | —         | 5%           |
+| + engine speed fix                    | 42.6       | 22%       | 7%           |
+| + 1 ms Windows timer                  | 52.2       | 26%       | 2%           |
+| + "safe fast" read-back (1.0.0)       | 59.1       | 60%       | 3%           |
+
+About a fifth of gameplay seconds sit at exactly 30 fps in every build, including the original
+release: the game itself runs replays and cutscenes at 30.
+
+### Updating from upstream v0.6.0
+
+- Saves and settings are untouched. Builds made from source keep their saves where the launch
+  command points them (`--user_data_root`, `--cache_root`).
+- Building from source: run `scripts\setup_toolchain.ps1` once (it creates the git-ignored
+  `scripts\_env.local.bat`), then `scripts\setup_sdk.ps1`, then the usual build scripts. See
+  `ROADMAP.md`, "First build on this PC", for the full order.
+- Quit with the **F1 overlay → Exit Game**. Closing the window kills the game at once, which skips
+  saving that session's newly built shaders (and the PGO profile in a profiling build).
+
+### Added
+
+- **Portable toolchain** (`scripts/setup_toolchain.ps1`): downloads LLVM 22.1.8, CMake 3.31.11,
+  Ninja 1.13.2, embeddable Python 3.12.10 and, with `-AcceptMicrosoftLicense`, the MSVC runtime and
+  Windows SDK (via xwin) into one folder. Every download is SHA-256 pinned, and the sources CMake
+  would otherwise clone with Git are fetched up front. No Visual Studio or LunarG Vulkan SDK needed.
+- **Portable mode** in `scripts/_env.bat`, switched on by the git-ignored `scripts/_env.local.bat`,
+  plus `_ffx_import_prebuilt.bat` for the FidelityFX DLL.
+- **`sdk/rexglue-vp6-bridge-delta.patch`**: the movie bridge's file-open hook
+  (`NHL_VP6_LAST_OPEN`), the shared-memory race fixes, the extra buffer flag the movie textures
+  need, and env-gated movie diagnostics, re-expressed on top of the title patch (the old
+  `rexglue-vp6-sharedmem-fixes.patch` overlaps the title patch and cannot be applied after it).
+- **1 ms Windows timer request** at startup. `NHL_TIMER_1MS=0` turns it off.
+- **Read-back diagnostics**: `NHL_VK_RB_LOG=1` logs every image read back from the graphics card
+  every 5 seconds (size, how often, time spent waiting); `NHL_VK_RB_SKIP` skips chosen ones for
+  tests; `NHL_VK_RB_FAST_UNSAFE=1` restores the stock "fast" mode.
+- **`ROADMAP.md`**: status review, test sessions with measurements, build notes and the plan.
+- **This changelog.**
+
+### Changed
+
+- **Resolve read-back mode "full" → "safe fast"** (game default; `NHL_VK_READBACK_MODE` overrides).
+  Images the game redraws exactly once per frame use the previous frame's finished copy instead of
+  waiting for the graphics card; everything else (one-off equipment images, an image reused several
+  times per frame) still waits, so equipment stays correct. Stock "fast" produced a wrong helmet;
+  "full" spent about a third of the graphics thread's time waiting.
+- **`scripts/setup_sdk.ps1`**: fetches the pinned SDK commit by SHA (it is not on any upstream
+  branch), applies patches from LF-normalized copies, and checks the whole patch stack at once, so a
+  correctly patched SDK is no longer reported as modified.
+- **`scripts/_codegen.bat`** uses a local copy of the manifest instead of requiring edits to the
+  tracked `nhllegacy_manifest.toml`; `*.patch` files keep LF line endings (`.gitattributes`).
+
+### Fixed
+
+- **Garbled UI text in builds made from source.** The recompiled game code is now compiled with
+  `-fno-strict-aliasing -ffp-model=strict`, as the SDK builds itself; without them every string
+  rendered with the wrong letters.
+- **The intro EA logo flashed** in builds made from source. An SDK "re-copy until stable" upload loop
+  was removed; the logo is clean, as in the release.
+- **Our engine file ran ~30% slower than the release's.** A shared-memory fix threw away the
+  "already uploaded" marks for nearly all game data every frame; it now refreshes only memory that
+  changed (V-Sync-off median 49.9–53.3 → 68.9 fps, release 63.0–71.7).
+- **Frequent drops to 30 fps with V-Sync on.** The 60 Hz pacing slept in 1 ms steps that Windows
+  rounded to ~15.6 ms; the timer request fixes it.
+- **Heavy scenes dropping well below 60.** The read-back waits were the limit, not the processor;
+  see **Changed**.
+- `amd_fidelityfx_vk.dll` is copied next to `nhllegacy.exe` after each build.
+
+### Known issues
+
+- The heaviest scenes (goal celebrations, crowd shots) can still dip to about 40 fps with V-Sync on.
+  The remaining waits are almost all one image reused several times per frame.
+- The replay transition (spinning EA logo) shows striped corruption, as in the release.
+- Audio blips during play and a wrong menu scroll sound, as in the release.
+- With V-Sync off (`NHL_VK_NO_VSYNC=1`, for measuring only) two clear goals did not count and a puck
+  passed through the side of the net. Not seen with V-Sync on.
+- Controller rumble reports success as failure in the SDK's SDL input driver.
+- Keyboard-only play is not set up. The tutorial and long modes (Be A Pro, GM, playoffs) are untested.
+
+## [0.6.0] - 2026-07-21 — Base: puckhead73/nhl-legacy-recomp v0.6.0
+
+The upstream release this fork was created from (commit `0852183`). Nothing in it was changed by the
+fork; see the upstream project for its history.
+
+[Unreleased]: https://github.com/mlametta/sticktoss/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/mlametta/sticktoss/compare/v0.6.0...v1.0.0
+[0.6.0]: https://github.com/puckhead73/nhl-legacy-recomp/releases/tag/v0.6.0
