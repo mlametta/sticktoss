@@ -81,3 +81,6 @@
 # Local play / installer folders (contain built game files; the play folder holds
 # a copy of EA game data). Never commit.
 /dist/
+
+# === Personal notes for Claude Code (this PC only) ===
+CLAUDE.local.md
