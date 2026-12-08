@@ -41,8 +41,15 @@ version with the one before it.
   - Now: when the fast path is chosen, the SDK works out the real size of those draws on the CPU
     (`execute_unclipped_draw_vs_on_cpu`) and answers the game's "is this visible?" queries with a
     fixed count (`occlusion_query_enable` off), which avoided match-load hangs in the author's tests.
-  - Not yet tested on this PC (speed, equipment textures, load stalls). The author saw about one
-    match load in six stall on a Steam Deck even with the fix.
+  - **Not ready for normal play.** Tested here on 2026-12-08 (one period):
+    - the rink and players draw correctly;
+    - the scoreboard bar is stretched and misaligned (also in the pause-menu header), and the
+      replay bar at the top is wrong;
+    - the path keeps its own shader cache, so the first session built about 650 pipelines and
+      paused often in the first minutes;
+    - outside those pauses, more match seconds held 60 fps than on the normal path (about 53% vs
+      40% in a rough comparison with a different game).
+  - The author saw about one match load in six stall on a Steam Deck even with the fix.
   - Ported from upstream pull request
     [puckhead73/nhl-legacy-recomp#18](https://github.com/puckhead73/nhl-legacy-recomp/pull/18) by
     TannerHollis (unmerged upstream).
