@@ -31,6 +31,22 @@ version with the one before it.
 
 ## [Unreleased]
 
+### Added
+
+- **Optional faster drawing path ("host render targets") no longer shows a black rink.** Off by
+  default; start the game with `NHL_VK_RT_PATH=fbo` to try it. The normal path (`fsi`) is unchanged.
+  - Before: in a match only the scoreboard was drawn. The game clears depth with an edgeless quad
+    between the two halves of the scene, and the fast path treated it as covering all of the video
+    memory, scene included.
+  - Now: when the fast path is chosen, the SDK works out the real size of those draws on the CPU
+    (`execute_unclipped_draw_vs_on_cpu`) and answers the game's "is this visible?" queries with a
+    fixed count (`occlusion_query_enable` off), which avoided match-load hangs in the author's tests.
+  - Not yet tested on this PC (speed, equipment textures, load stalls). The author saw about one
+    match load in six stall on a Steam Deck even with the fix.
+  - Ported from upstream pull request
+    [puckhead73/nhl-legacy-recomp#18](https://github.com/puckhead73/nhl-legacy-recomp/pull/18) by
+    TannerHollis (unmerged upstream).
+
 ### Changed
 
 - **Keyboard play is no longer a goal.** The controller is the supported input; `ROADMAP.md` and
