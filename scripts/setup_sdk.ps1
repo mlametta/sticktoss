@@ -71,7 +71,14 @@ $patches = @(
     # Upstream codegen fix 6319e236 (v0.10.1): vpkuwus/vpkuhus wrote into vD while
     # still reading vA/vB when they alias. Hits the VP6 decoder (sub_827C2848).
     # Needs a codegen re-run (scripts\_codegen.bat) after the SDK rebuild.
-    (Join-Path $repo "sdk\rexglue-codegen-vpkus-alias-fix.patch")
+    (Join-Path $repo "sdk\rexglue-codegen-vpkus-alias-fix.patch"),
+    # From upstream PR puckhead73/nhl-legacy-recomp#20 (TannerHollis): the timer
+    # queue blocks instead of spinning and release builds skip a register-info
+    # lookup per register write; an XMA kick wait can no longer hang; Share /
+    # touchpad buttons are no longer mapped to Guide (which opened the overlay).
+    (Join-Path $repo "sdk\rexglue-idle-cpu-fixes.patch"),
+    (Join-Path $repo "sdk\rexglue-xma-kick-wait-fix.patch"),
+    (Join-Path $repo "sdk\rexglue-sdl-guide-mapping-fix.patch")
 )
 $lfDir = Join-Path $repo "out\sdk-patches-lf"
 New-Item -ItemType Directory -Force $lfDir | Out-Null
