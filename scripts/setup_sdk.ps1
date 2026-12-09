@@ -67,7 +67,11 @@ if ($LASTEXITCODE -ne 0) { throw "git submodule update failed" }
 $patches = @(
     $patch,
     (Join-Path $repo "sdk\rexglue-codegen-bcctr-tail-fix.patch"),
-    (Join-Path $repo "sdk\rexglue-vp6-bridge-delta.patch")
+    (Join-Path $repo "sdk\rexglue-vp6-bridge-delta.patch"),
+    # Upstream codegen fix 6319e236 (v0.10.1): vpkuwus/vpkuhus wrote into vD while
+    # still reading vA/vB when they alias. Hits the VP6 decoder (sub_827C2848).
+    # Needs a codegen re-run (scripts\_codegen.bat) after the SDK rebuild.
+    (Join-Path $repo "sdk\rexglue-codegen-vpkus-alias-fix.patch")
 )
 $lfDir = Join-Path $repo "out\sdk-patches-lf"
 New-Item -ItemType Directory -Force $lfDir | Out-Null
