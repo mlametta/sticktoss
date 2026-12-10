@@ -22,7 +22,7 @@ here. Where they disagree with this page, this page and the ROADMAP win.
   the default. Other values (`rov`, `rtv`) fall through to host render targets and draw the 3D scene
   black. The GPU must support `VK_EXT_fragment_shader_interlock` (an RTX 2070 does).
 - **ReXGlue SDK:** built from source by the project at `third_party/rexglue-sdk`, pinned to
-  `bd9b519`, with three patches applied in order by
+  `bd9b519`, with four patches applied in order by
   [`../scripts/setup_sdk.ps1`](../scripts/setup_sdk.ps1):
   1. [`../sdk/rexglue-vulkan-nhl-legacy-bd9b519.patch`](../sdk/rexglue-vulkan-nhl-legacy-bd9b519.patch)
      — title fixes: signed BC5/DXN equipment normal maps, jersey font (`exp_adjust` word 3), the
@@ -32,6 +32,10 @@ here. Where they disagree with this page, this page and the ROADMAP win.
   3. [`../sdk/rexglue-vp6-bridge-delta.patch`](../sdk/rexglue-vp6-bridge-delta.patch) — the movie
      bridge's file-open hook, the shared-memory race fixes with the dirty-block page refresh, and the
      "safe fast" resolve read-back.
+  4. [`../sdk/rexglue-codegen-vpkus-alias-fix.patch`](../sdk/rexglue-codegen-vpkus-alias-fix.patch)
+     — upstream recompiler fix (v0.10.1): the saturating pack instructions wrote their result over a
+     source register; it broke the VP6 movie decoder. With it the game decodes its movies itself and
+     the ffmpeg bridge is no longer needed (`NHL_VP6_BRIDGE=0`).
 
 ## Runtime defaults that matter (set in `src/nhllegacy_app.h`)
 
@@ -60,7 +64,7 @@ Diagnostics that cost nothing when off: `NHL_VK_RB_LOG=1` (read-back summary eve
 Listed in the CHANGELOG's 1.0.0 **Known issues** and tracked in the ROADMAP. In short:
 
 - the heaviest scenes can dip to about 40 fps
-- striped replay-transition logo (VP6 movie)
+- ~~striped replay-transition logo (VP6 movie)~~ fixed 2026-12-09 by the codegen patch (seen in game)
 - audio blips and a wrong menu scroll sound
 - odd puck and goal behaviour seen only with V-Sync off
 - rumble reported as failure

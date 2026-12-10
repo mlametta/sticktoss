@@ -38,10 +38,11 @@ Where things are documented (read these before re-deriving anything):
   3.12.10 and the MSVC CRT + Windows SDK (via xwin) into one folder. Portable mode is switched on
   by the git-ignored `scripts\_env.local.bat`, which points at that folder.
 - SDK: `scripts\setup_sdk.ps1` fetches the ReXGlue SDK into `third_party/rexglue-sdk` at pin
-  `bd9b519` and applies three patches in order:
+  `bd9b519` and applies four patches in order:
   1. `sdk/rexglue-vulkan-nhl-legacy-bd9b519.patch` (title fixes: signed BC5 normal maps, jersey font, resolve read-back and 3 MB gate, GPU selection, shadows);
   2. `sdk/rexglue-codegen-bcctr-tail-fix.patch`;
-  3. `sdk/rexglue-vp6-bridge-delta.patch` (movie bridge hook, shared-memory fixes with the dirty-block page refresh, "safe fast" read-back, SDL3 rumble fix).
+  3. `sdk/rexglue-vp6-bridge-delta.patch` (movie bridge hook, shared-memory fixes with the dirty-block page refresh, "safe fast" read-back, SDL3 rumble fix);
+  4. `sdk/rexglue-codegen-vpkus-alias-fix.patch` (upstream 6319e236: saturating pack codegen fix that made the VP6 movies decode correctly; needs a codegen re-run).
   Then `scripts\_ffx_sdk_configure.bat` + `_ffx_sdk_build_install.bat`.
 - Codegen: `scripts\_codegen.bat` (uses the git-ignored `nhllegacy_manifest.local.toml`; leave the
   tracked manifest alone) writes ~181 files to `generated/`.
@@ -86,7 +87,7 @@ Where things are documented (read these before re-deriving anything):
   `[nhl-vk-fps]` log line each second.
 - Stutter that follows controller input has come from PC state after long uptime (controller
   drivers), not the game: a reboot fixed it. Ask about uptime before deep-diving a stutter report.
-- Movies: the recompiled VP6 decoder is wrong. `src/vp6_bridge.cpp` swaps in frames from a bundled `ffmpeg.exe` (`NHL_VP6_FFMPEG`).
+- Movies: since the vpkuwus/vpkuhus codegen fix (patch 4, 2026-12-09) the recompiled VP6 decoder is correct. The ffmpeg bridge (`src/vp6_bridge.cpp`, default ON in code) is retired: launchers set `NHL_VP6_BRIDGE=0`.
 - The overlay's Lighting / Color Grade section does nothing in from-source builds. Its SDK pass exists
   only in the original v0.6.0 release runtime.
 

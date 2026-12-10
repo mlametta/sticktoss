@@ -65,6 +65,14 @@ version with the one before it.
 
 ### Fixed
 
+- **Movies decode correctly without ffmpeg.** The recompiler mistranslated the saturating pack
+  instructions `vpkuwus` / `vpkuhus` when the result register was also a source: it overwrote the
+  input while still reading it. The game's VP6 movie decoder (`sub_827C2848`) uses them, which is
+  what striped and blocked the movies and the replay-transition logo. Backported upstream
+  rexglue-sdk commit 6319e236 (v0.10.1, PR #449) as a fourth SDK patch,
+  `sdk/rexglue-codegen-vpkus-alias-fix.patch`; after it, codegen must be re-run. Seen in game on
+  2026-12-09: intro, menu and transition movies all clean with the ffmpeg bridge off
+  (`NHL_VP6_BRIDGE=0`). The bridge stays in the code, still on by default, as a fallback.
 - **Controller rumble is reported to the game correctly.** The SDK's SDL input driver was written
   for SDL2, where the rumble call returns 0 on success; with SDL3 it returns true on success, so
   every working rumble was reported to the game as a failure (and an unsupported one as success).
