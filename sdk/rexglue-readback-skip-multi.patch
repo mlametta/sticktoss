@@ -1,0 +1,52 @@
+diff --git a/src/graphics/vulkan/command_processor.cpp b/src/graphics/vulkan/command_processor.cpp
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -4537,9 +4537,47 @@
+     s_rb_window_start = std::chrono::steady_clock::now();
+     s_rb_window_frame = frame_current_;
+   }
+-  const bool list_skip =
++  bool list_skip =
+       !s_rb_skip.empty() &&
+       std::find(s_rb_skip.begin(), s_rb_skip.end(), written_address) != s_rb_skip.end();
++  // NHL_VK_RB_SKIP_MULTI=1 (off by default): skip the CPU readback for any
++  // destination resolved 2 or more times in the previous frame and 2 or more
++  // times so far in this one - a scratch target reused for several composites
++  // in one frame (blur/bloom chains). The 2026-12-10 full-game test of the
++  // address list (NHL_VK_RB_SKIP) showed these need no CPU copy; this rule
++  // finds them wherever they sit in memory. Single CP worker thread, so plain
++  // statics are safe.
++  static int s_rb_multi = -1;
++  if (s_rb_multi < 0) {
++    s_rb_multi = std::getenv("NHL_VK_RB_SKIP_MULTI") ? 1 : 0;
++    if (s_rb_multi) {
++      REXGPU_INFO("[nhl-rb-skip] rule skip on: destinations resolved 2+ times per frame");
++    }
++  }
++  if (s_rb_multi && !size_skip && !list_skip) {
++    struct NhlRbMulti {
++      uint64_t last_frame = 0;
++      uint32_t this_frame = 0;
++      uint32_t prev_frame = 0;
++      bool announced = false;
++    };
++    static std::unordered_map<uint32_t, NhlRbMulti> s_rb_multi_map;
++    NhlRbMulti& m = s_rb_multi_map[written_address];
++    if (m.last_frame != frame_current_) {
++      m.prev_frame = (m.last_frame + 1 == frame_current_) ? m.this_frame : 0;
++      m.this_frame = 0;
++      m.last_frame = frame_current_;
++    }
++    ++m.this_frame;
++    if (m.prev_frame >= 2 && m.this_frame >= 2) {
++      list_skip = true;
++      if (!m.announced) {
++        m.announced = true;
++        REXGPU_INFO("[nhl-rb-skip] rule skip: dest=0x{:08X} len={}KB ({} resolves last frame)",
++                    written_address, written_length / 1024, m.prev_frame);
++      }
++    }
++  }
+   NhlRbDest* rb_dest = nullptr;
+   if (s_rb_log) {
+     rb_dest = &s_rb_window[written_address];

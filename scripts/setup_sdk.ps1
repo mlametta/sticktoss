@@ -78,7 +78,10 @@ $patches = @(
     # touchpad buttons are no longer mapped to Guide (which opened the overlay).
     (Join-Path $repo "sdk\rexglue-idle-cpu-fixes.patch"),
     (Join-Path $repo "sdk\rexglue-xma-kick-wait-fix.patch"),
-    (Join-Path $repo "sdk\rexglue-sdl-guide-mapping-fix.patch")
+    (Join-Path $repo "sdk\rexglue-sdl-guide-mapping-fix.patch"),
+    # NHL_VK_RB_SKIP_MULTI=1 (off by default): skip the CPU readback for targets resolved
+    # 2+ times per frame (blur/bloom scratch targets), wherever they sit in memory.
+    (Join-Path $repo "sdk\rexglue-readback-skip-multi.patch")
 )
 $lfDir = Join-Path $repo "out\sdk-patches-lf"
 New-Item -ItemType Directory -Force $lfDir | Out-Null
