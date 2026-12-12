@@ -272,6 +272,21 @@ class NhllegacyApp : public rex::ReXApp {
         REXLOG_INFO("[nhl-vk] resolve readback enabled (readback_resolve=fast, "
                     "size gate {} B)",
                     std::getenv("NHL_VK_READBACK_MAX_LEN"));
+        // Rule-based read-back skip (sdk/rexglue-readback-skip-multi.patch), default
+        // ON since 2026-12-11: skip the CPU copy of any target resolved 2+ times per
+        // frame (blur/bloom scratch targets that the guest CPU never reads). In a
+        // full game it picked exactly the three targets of the hand-made address list
+        // (0x1A6E9000, 0x1A10D000, 0x1A0D1000), with no visual issues and 72% of
+        // gameplay seconds at 60 fps. Tested in exhibition games only.
+        // NHL_VK_RB_SKIP_MULTI=0 turns it off (the SDK treats any set value as on,
+        // so "0" is removed here; it is read lazily at the first resolve).
+        if (const char* m = std::getenv("NHL_VK_RB_SKIP_MULTI"); !m) {
+          _putenv_s("NHL_VK_RB_SKIP_MULTI", "1");
+        } else if (std::strcmp(m, "0") == 0) {
+          _putenv_s("NHL_VK_RB_SKIP_MULTI", "");
+        }
+        REXLOG_INFO("[nhl-vk] rule-based read-back skip {}",
+                    std::getenv("NHL_VK_RB_SKIP_MULTI") ? "on" : "off (NHL_VK_RB_SKIP_MULTI=0)");
       }
       // Deepen the audio queue on the Vulkan/SSAA path: at >=2x the CP thread
       // stalls on resolution-scaled swap/fence work and starves the guest audio
