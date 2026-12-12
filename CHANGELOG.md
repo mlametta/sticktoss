@@ -53,6 +53,26 @@ version with the one before it.
   - Ported from upstream pull request
     [puckhead73/nhl-legacy-recomp#18](https://github.com/puckhead73/nhl-legacy-recomp/pull/18) by
     TannerHollis (unmerged upstream).
+- **Smart slowdown skip, on by default.** The game draws some blur/bloom pictures several times
+  in one frame. Copying each of them back to the CPU made the graphics card stop and wait, which
+  caused the remaining dips to about 40 fps in goal celebrations and crowd shots. The game never
+  reads those pictures on the CPU. The SDK now skips the copy for any picture that is drawn twice
+  or more in one frame (`sdk/rexglue-readback-skip-multi.patch`, switched on in
+  `src/nhllegacy_app.h`).
+  - Tested in a full exhibition game on 2026-12-11: no visual issues. It skipped exactly the three
+    pictures (0x1A6E9000, 0x1A10D000, 0x1A0D1000) that an earlier hand-made address list had
+    found, so the address list (`NHL_VK_RB_SKIP`) is no longer needed.
+  - Gameplay seconds: median 60 fps, 72% at 60 (1.0.0: 59.1 fps, 60% at 60). Replays and
+    cutscenes run at 30 by design.
+  - Each skipped picture is logged once (`[nhl-rb-skip] rule skip: dest=…`).
+  - **Only exhibition games have been tested.** Other modes (Be a Pro, season, GM) still need a
+    check. `NHL_VK_RB_SKIP_MULTI=0` turns the skip off.
+- **Optional single-pass drawing, plus diagnostics** (from upstream PR #20; all off by default).
+  - `NHL_SINGLE_PASS=1` draws the scene once instead of as two 640-wide halves. It loses the game's
+    2× edge smoothing. Not yet tried in a full game here.
+  - `NHL_VK_RTLOG=1` lists render targets and resolves.
+  - `NHL_FPS_CAP` caps presents (off on Windows).
+  - `NHL_GPU_WAIT_SLEEP_US` backs off GPU-wait spinning on the D3D12 path (off on Windows).
 
 ### Changed
 
@@ -77,6 +97,18 @@ version with the one before it.
   for SDL2, where the rumble call returns 0 on success; with SDL3 it returns true on success, so
   every working rumble was reported to the game as a failure (and an unsupported one as success).
   The check is flipped in `sdk/rexglue-vp6-bridge-delta.patch`.
+- **Fixes from upstream PR #20**
+  ([puckhead73/nhl-legacy-recomp#20](https://github.com/puckhead73/nhl-legacy-recomp/pull/20) by
+  TannerHollis, unmerged upstream), its Windows parts as three SDK patches:
+  - **Lower idle CPU use** (`sdk/rexglue-idle-cpu-fixes.patch`): the timer queue sleeps until the
+    next timer instead of spinning, and release builds skip a register-info lookup on every graphics
+    register write.
+  - **An audio wait can no longer hang** (`sdk/rexglue-xma-kick-wait-fix.patch`): the wait for the
+    XMA decoder after a "kick" now has a time limit.
+  - **The Share / touchpad button no longer opens the F1 overlay**
+    (`sdk/rexglue-sdl-guide-mapping-fix.patch`): it was mapped to Guide. Checked in game on
+    2026-12-11 with an Xbox Wireless Controller. F1 still opens the overlay; the fix does not touch
+    the Guide button's mapping.
 
 ## [1.0.0] - 2026-12-05 — sticktoss 1.0.0, the first stable release of the fork
 

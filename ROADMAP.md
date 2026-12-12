@@ -384,6 +384,31 @@ Run C (release exe + our runtime) was skipped as redundant. **Result (VERIFIED f
 | + 1 ms Windows timer (`78d66d2`) | 52.2 | 26% | 53% | 19% | 2% |
 | + read-back mode "fast" (stock) | 60.0 | 72% | 3% | 25% | 0% |
 | + "safe fast" (shipped default) | 59.1 | 60% | 20% | 17% | 3% |
+| + skip list for 3 multi-resolve targets (`NHL_VK_RB_SKIP`, log 030, 2026-12-10) | 59.9 | 64% | 2% | 32% | 0% |
+| + rule-based skip (`NHL_VK_RB_SKIP_MULTI`, 2026-12-11; default on master since then) | 60.0 | 72% | 2% | 24% | 0% |
+
+**Read-back skip (2026-12-10/11, VERIFIED by measurement, exhibition games only).**
+- The last ~40 fps dips came from target 0x1A6E9000 (960 KB, resolved 4× per frame) and two
+  240 KB targets (3× per frame). Each resolve made the CPU wait for the GPU to copy them back.
+- These are blur/bloom scratch pictures that the guest CPU never reads.
+- An address list (`NHL_VK_RB_SKIP`) held 60 fps for a full game with no visual issues.
+- The rule-based skip (`sdk/rexglue-readback-skip-multi.patch`) skips any target resolved 2+ times
+  in the previous frame and 2+ times so far in this one. In a full game after a reboot (build B,
+  2026-12-11), it picked exactly the same three addresses, with no visual issues.
+- **Still to test:** another mode, Be a Pro first. Its player-portrait composites (about 3.6 MB on
+  the PS3 port) and other per-mode screens might be targets that are reused in a frame and also
+  read by the CPU.
+
+**Upstream PR #20 Windows fixes (2026-12-11).**
+- The idle-CPU, XMA kick-wait and Share-button SDK patches were on during the full game above.
+- In a short second game, the Share button no longer opened the overlay.
+- The CPU sample was too short to show the idle-CPU gain (1.9 vs 1.8 cores over different scenes);
+  measure it in menus some time.
+
+**Audio experiment that failed (2026-12-11).** Upstream's July XMA decoder bundle, together with
+four small codegen fixes (dcbz, vcmpbfp, srad/sraw, fctid), made the audio worse by ear: new
+chirps in play, worse goal horns and transition-movie audio, and the menu scroll sound unchanged.
+Not adopted. A build with only the codegen fixes awaits a listening test.
 
 - **Timer:** the vblank thread and vsync-mode GPU waits sleep in 1 ms steps that Windows rounds to ~15.6 ms; the game now calls `timeBeginPeriod(1)` (`NHL_TIMER_1MS=0` disables).
 - **Heavy scenes are limited by resolve read-backs, not by the CPU.** The GPU Commands thread is only ~40% busy; a guest thread shows 98–99% in every scene (including 30 fps cutscenes and 114 fps runs), so it spins rather than limits. With read-backs off (`NHL_VK_NO_READBACK=1`, equipment green/missing) V-Sync-off fps went 68.9 → 113.8 median and 44 → 96 in the heaviest scenes. A diagnostic (`NHL_VK_RB_LOG=1`) lists every read-back target per 5 s: normal play has 6 drains/frame (four 960 KB targets; one, `0x1A6E9000`, resolved 3–4× per frame), heavier stretches up to 16 (plus three 2.3 MB goalie targets and two 240 KB targets); drains took ~36% of the CP thread.

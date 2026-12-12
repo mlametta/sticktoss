@@ -1,7 +1,8 @@
 # Current status — sticktoss 1.0.0
 
 **Updated 2026-12-05**, for the **1.0.0** release of the fork (branch `1.0.0`, tag `v1.0.0`;
-`master` takes new work). This page is the short "what is current" snapshot. The detail lives in:
+`master` takes new work). **Master since then (last update 2026-12-11):** the VP6 codegen fix, the
+PR #20 fixes and the read-back skip on by default (see the CHANGELOG's [Unreleased]). This page is the short "what is current" snapshot. The detail lives in:
 
 - [`../ROADMAP.md`](../ROADMAP.md) — status review, every test session with its measurements, open
   problems and the plan toward fully stable play.
@@ -22,7 +23,7 @@ here. Where they disagree with this page, this page and the ROADMAP win.
   the default. Other values (`rov`, `rtv`) fall through to host render targets and draw the 3D scene
   black. The GPU must support `VK_EXT_fragment_shader_interlock` (an RTX 2070 does).
 - **ReXGlue SDK:** built from source by the project at `third_party/rexglue-sdk`, pinned to
-  `bd9b519`, with four patches applied in order by
+  `bd9b519`, with eight patches applied in order by
   [`../scripts/setup_sdk.ps1`](../scripts/setup_sdk.ps1):
   1. [`../sdk/rexglue-vulkan-nhl-legacy-bd9b519.patch`](../sdk/rexglue-vulkan-nhl-legacy-bd9b519.patch)
      — title fixes: signed BC5/DXN equipment normal maps, jersey font (`exp_adjust` word 3), the
@@ -36,6 +37,18 @@ here. Where they disagree with this page, this page and the ROADMAP win.
      — upstream recompiler fix (v0.10.1): the saturating pack instructions wrote their result over a
      source register; it broke the VP6 movie decoder. With it the game decodes its movies itself and
      the ffmpeg bridge is no longer needed (`NHL_VP6_BRIDGE=0`).
+  5. [`../sdk/rexglue-idle-cpu-fixes.patch`](../sdk/rexglue-idle-cpu-fixes.patch),
+  6. [`../sdk/rexglue-xma-kick-wait-fix.patch`](../sdk/rexglue-xma-kick-wait-fix.patch),
+  7. [`../sdk/rexglue-sdl-guide-mapping-fix.patch`](../sdk/rexglue-sdl-guide-mapping-fix.patch)
+     — from upstream PR #20 (TannerHollis): the timer queue sleeps instead of spinning, no register
+     lookup per write in release builds, a time limit on the XMA kick wait, and Share/touchpad no
+     longer mapped to Guide.
+  8. [`../sdk/rexglue-readback-skip-multi.patch`](../sdk/rexglue-readback-skip-multi.patch) — the
+     rule-based read-back skip (pictures resolved 2+ times per frame).
+
+  Patches 5–8 don't touch the recompiler, so adding them needs an SDK rebuild but no codegen run.
+  `setup_sdk.ps1` cannot add patches on top of a partly patched tree. Reset it first with
+  `git -C third_party\rexglue-sdk checkout -- .`, then run the script again.
 
 ## Runtime defaults that matter (set in `src/nhllegacy_app.h`)
 
@@ -44,11 +57,15 @@ here. Where they disagree with this page, this page and the ROADMAP win.
 | 60 Hz pacing ("V-Sync") | on | The game's timing expects the console's 60 Hz tick. This is the emulated guest vblank, not the monitor; frames are shown immediately. | `NHL_VK_NO_VSYNC=1` (measuring only) |
 | Windows timer | 1 ms | The 60 Hz pacing sleeps in 1 ms steps that Windows otherwise rounds to ~15.6 ms. | `NHL_TIMER_1MS=0` |
 | Resolve read-back | `fast` ("safe fast") + 3 MB size gate | Equipment images are built on the GPU and read back; steady targets use the previous frame's copy, everything else waits. | `NHL_VK_READBACK_MODE=full\|fast\|some\|none`, `NHL_VK_READBACK_MAX_LEN` |
+| Read-back skip | on: no CPU copy for pictures resolved 2+ times per frame | Those blur/bloom pictures are never read by the game's CPU code. Copying them made the GPU stall (the ~40 fps dips). Full exhibition game 2026-12-11: no visual issues, 72% of gameplay seconds at 60. Other modes not tested yet. | `NHL_VK_RB_SKIP_MULTI=0` |
 | Audio queue | 16 frames | Rides through frame-pacing hitches. | `NHL_AUDIO_MAXQFRAMES` |
 | Internal resolution | 1280×720 (integer scale up to 2×) | The 360's native resolution; above 2× equipment goes black. | overlay / `draw_resolution_scale_*` |
 
 Diagnostics that cost nothing when off: `NHL_VK_RB_LOG=1` (read-back summary every 5 s),
-`NHL_VK_RB_SKIP`, `NHL_VK_RB_FAST_UNSAFE=1`, and the `[nhl-vk-fps]` line the game logs every second.
+`NHL_VK_RB_SKIP` (an extra address list, no longer needed), `NHL_VK_RB_FAST_UNSAFE=1`,
+`NHL_VK_RTLOG=1`, and the `[nhl-vk-fps]` line the game logs every second. Opt-in experiments:
+`NHL_SINGLE_PASS=1` (scene drawn once, loses 2× edge smoothing; untested in a full game) and
+`NHL_VK_RT_PATH=fbo` (HUD bugs).
 
 ## What works (measured on an i7-9700 + RTX 2070, 165 Hz monitor)
 
@@ -63,11 +80,13 @@ Diagnostics that cost nothing when off: `NHL_VK_RB_LOG=1` (read-back summary eve
 
 Listed in the CHANGELOG's 1.0.0 **Known issues** and tracked in the ROADMAP. In short:
 
-- the heaviest scenes can dip to about 40 fps
+- ~~the heaviest scenes can dip to about 40 fps~~ fixed for exhibition games by the read-back skip
+  (2026-12-11); other modes still to check, Be a Pro first
 - ~~striped replay-transition logo (VP6 movie)~~ fixed 2026-12-09 by the codegen patch (seen in game)
 - audio blips and a wrong menu scroll sound
 - odd puck and goal behaviour seen only with V-Sync off
-- rumble reported as failure
+- ~~rumble reported as failure~~ fixed on master (not yet felt in play)
+- ~~Share/touchpad opens the overlay~~ fixed 2026-12-11 (PR #20 patch)
 - tutorial and long modes untested (keyboard play is not a goal; the controller is the supported input)
 - closing the window kills the game at once: quit with **F1 → Exit Game**
 - the overlay's **Lighting / Color Grade** section does nothing in builds made from source: its SDK
