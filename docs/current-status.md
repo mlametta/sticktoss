@@ -1,8 +1,7 @@
-# Current status — sticktoss 1.0.0
+# Current status — sticktoss 1.1.0
 
-**Updated 2026-12-05**, for the **1.0.0** release of the fork (branch `1.0.0`, tag `v1.0.0`;
-`master` takes new work). **Master since then (last update 2026-12-11):** the VP6 codegen fix, the
-PR #20 fixes and the read-back skip on by default (see the CHANGELOG's [Unreleased]). This page is the short "what is current" snapshot. The detail lives in:
+**Updated 2026-12-22**, for the **1.1.0** release of the fork (tag `v1.1.0` on `master`, which also
+takes new work; `1.0.0` is the frozen first release). This page is the short "what is current" snapshot. The detail lives in:
 
 - [`../ROADMAP.md`](../ROADMAP.md) — status review, every test session with its measurements, open
   problems and the plan toward fully stable play.
@@ -58,6 +57,7 @@ here. Where they disagree with this page, this page and the ROADMAP win.
 | Windows timer | 1 ms | The 60 Hz pacing sleeps in 1 ms steps that Windows otherwise rounds to ~15.6 ms. | `NHL_TIMER_1MS=0` |
 | Resolve read-back | `fast` ("safe fast") + 3 MB size gate | Equipment images are built on the GPU and read back; steady targets use the previous frame's copy, everything else waits. | `NHL_VK_READBACK_MODE=full\|fast\|some\|none`, `NHL_VK_READBACK_MAX_LEN` |
 | Read-back skip | on: no CPU copy for pictures resolved 2+ times per frame | Those blur/bloom pictures are never read by the game's CPU code. Copying them made the GPU stall (the ~40 fps dips). Full exhibition game 2026-12-11: no visual issues, 72% of gameplay seconds at 60. Other modes not tested yet. | `NHL_VK_RB_SKIP_MULTI=0` |
+| Sound blip fix | on | The SDK reported an untouched decoder buffer as full, so ~35 ms of an earlier sound was played first (`src/xma_blip_fix.cpp`). | `NHL_XMA_BLIP_FIX=0` |
 | Audio queue | 16 frames | Rides through frame-pacing hitches. | `NHL_AUDIO_MAXQFRAMES` |
 | Internal resolution | 1280×720 (integer scale up to 2×) | The 360's native resolution; above 2× equipment goes black. | overlay / `draw_resolution_scale_*` |
 
@@ -73,17 +73,17 @@ Diagnostics that cost nothing when off: `NHL_VK_RB_LOG=1` (read-back summary eve
 - Full exhibition games start to finish, controller input, saves across restarts.
 - Correct text, intro logo, equipment (helmets, goalie gear), jersey names and numbers, net
   transparency.
-- **60 fps in live play with V-Sync on:** median 59.1 fps, 60% of gameplay seconds at 60. Replays
+- **60 fps in live play with V-Sync on:** median 60 fps, 72% of gameplay seconds at 60. Replays
   and cutscenes run at exactly 30 by the game's own design. Game speed is real time.
 
 ## Known problems
 
-Listed in the CHANGELOG's 1.0.0 **Known issues** and tracked in the ROADMAP. In short:
+Listed in the CHANGELOG's 1.1.0 **Known issues** and tracked in the ROADMAP. In short:
 
 - ~~the heaviest scenes can dip to about 40 fps~~ fixed for exhibition games by the read-back skip
   (2026-12-11); other modes still to check, Be a Pro first
 - ~~striped replay-transition logo (VP6 movie)~~ fixed 2026-12-09 by the codegen patch (seen in game)
-- audio blips and a wrong menu scroll sound
+- ~~audio blips and a wrong menu scroll sound~~ fixed 2026-12-22 (`src/xma_blip_fix.cpp`)
 - odd puck and goal behaviour seen only with V-Sync off
 - ~~rumble reported as failure~~ fixed on master (not yet felt in play)
 - ~~Share/touchpad opens the overlay~~ fixed 2026-12-11 (PR #20 patch)
@@ -110,6 +110,6 @@ optionally `--user_data_root` / `--cache_root` for saves and the shader cache).
 
 ## Release
 
-The fork's releases are tagged `vX.Y.Z` (first: **v1.0.0**). The upstream project's packaging script,
+The fork's releases are tagged `vX.Y.Z` (first: **v1.0.0**, latest: **v1.1.0**). The upstream project's packaging script,
 [`../release/package.ps1`](../release/package.ps1), is unchanged and has not been used for a fork
 release yet.

@@ -7,7 +7,7 @@ into a native Windows game, built on the ReXGlue SDK (Xenia-derived runtime) wit
 - Remotes: `origin` = `mlametta/sticktoss` (ours), `upstream` = `puckhead73/nhl-legacy-recomp` (read-only).
 - Branches: `master` = working branch (new work goes under **[Unreleased]** in `CHANGELOG.md`);
   `1.0.0` = frozen known-good build; `build/portable-toolchain-and-fixes` = superseded, keep.
-- Tags: `v1.0.0` (first fork release, 2026-12-05). Upstream tags `v0.1.0`–`v0.6.0` are theirs.
+- Tags: `v1.0.0` (first fork release, 2026-12-05), `v1.1.0` (2026-12-22). Upstream tags `v0.1.0`–`v0.6.0` are theirs.
 - Versioning: SemVer as written at the top of `CHANGELOG.md` (Added/Changed → minor, fixes only →
   patch, user action needed → major).
 
@@ -96,14 +96,11 @@ Where things are documented (read these before re-deriving anything):
 - The overlay's Lighting / Color Grade section does nothing in from-source builds. Its SDK pass exists
   only in the original v0.6.0 release runtime.
 
-## State as of 2026-12-06
+## State as of 2026-12-22
 
-- 1.0.0 is released. On master since then: controller rumble fixed (not yet felt in play), keyboard
-  play dropped as a goal, status table refreshed, `dist/` git-ignored.
-- Known issues and the gap list: CHANGELOG 1.0.0 "Known issues" and ROADMAP sections 3–4. In short:
-  - heavy-scene dips;
-  - striped replay-transition logo;
-  - audio blips and a wrong menu scroll sound;
+- 1.1.0 is released: read-back skip on by default, movies fixed, PR #20 fixes, sound blips fixed
+  (`src/xma_blip_fix.cpp`; don't copy rexglue PR 738 instead, see its issue 771).
+- Known issues and the gap list: CHANGELOG 1.1.0 "Known issues" and ROADMAP sections 3–4. In short:
   - V-Sync-off puck oddities;
   - long modes untested;
   - the game is killed on quit (no clean shutdown).

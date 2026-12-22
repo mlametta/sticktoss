@@ -27,9 +27,17 @@ version with the one before it.
 | Versions | Milestone                                                                          |
 |----------|------------------------------------------------------------------------------------|
 | 0.6.0    | Upstream release this fork starts from (puckhead73/nhl-legacy-recomp)              |
-| 1.0.0    | Builds on any PC from one folder; matches and beats the release's speed (current)  |
+| 1.0.0    | Builds on any PC from one folder; matches and beats the release's speed            |
+| 1.1.0    | Steady 60 fps in exhibition games, clean movies, no more sound blips (current)     |
 
 ## [Unreleased]
+
+## [1.1.0] - 2026-12-22 — steadier frame rate, clean movies, no sound blips
+
+**Updating from 1.0.0:** five new SDK patches were added, and one of them changes the recompiled
+code. Reset the SDK tree (`git -C third_party\rexglue-sdk checkout -- .`), run
+`scripts\setup_sdk.ps1`, rebuild the SDK (`_ffx_sdk_configure.bat`, `_ffx_sdk_build_install.bat`),
+re-run `scripts\_codegen.bat`, then rebuild the game. Saves and settings need no change.
 
 ### Added
 
@@ -85,6 +93,17 @@ version with the one before it.
 
 ### Fixed
 
+- **Short sound blips are gone** (`src/xma_blip_fix.cpp`), clearest when scrolling the pause menu.
+  - Cause: when the game started a sound, the SDK's audio decoder could report its still-empty
+    buffer as full. The game then played about 35 ms left over from an earlier sound before the
+    right one.
+  - The fix corrects that answer only when nothing has been decoded since the decoder was reset.
+    `NHL_XMA_BLIP_FIX=0` turns it off.
+  - Tested on 2026-12-22 by recording the game's own sound mix: with the fix, 24 of 24 pause-menu
+    presses were clean and identical; without it, 12 of 12 had the blip. 90 seconds of live play
+    with the fix had no dropouts. The blips are gone by ear as well.
+  - The SDK changed the same line in PR 738, in a broader way that is reported to hang another game
+    (its issue 771), so this is a separate, narrower fix.
 - **Movies decode correctly without ffmpeg.** The recompiler mistranslated the saturating pack
   instructions `vpkuwus` / `vpkuhus` when the result register was also a source: it overwrote the
   input while still reading it. The game's VP6 movie decoder (`sub_827C2848`) uses them, which is
@@ -109,6 +128,14 @@ version with the one before it.
     (`sdk/rexglue-sdl-guide-mapping-fix.patch`): it was mapped to Guide. Checked in game on
     2026-12-11 with an Xbox Wireless Controller. F1 still opens the overlay; the fix does not touch
     the Guide button's mapping.
+
+### Known issues
+
+- The read-back skip is tested in exhibition games only; Be a Pro and GM still need a check.
+- The tutorial, Be a Pro and GM modes are untested.
+- With V-Sync off (for measuring only) goals and pucks can misbehave. Keep it on.
+- Closing the window ends the game at once. Quit with **F1 → Exit Game**.
+- The overlay's Lighting / Color Grade section does nothing in builds made from source.
 
 ## [1.0.0] - 2026-12-05 — sticktoss 1.0.0, the first stable release of the fork
 
@@ -219,6 +246,7 @@ release: the game itself runs replays and cutscenes at 30.
 The upstream release this fork was created from (commit `0852183`). Nothing in it was changed by the
 fork; see the upstream project for its history.
 
-[Unreleased]: https://github.com/mlametta/sticktoss/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/mlametta/sticktoss/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/mlametta/sticktoss/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/mlametta/sticktoss/compare/v0.6.0...v1.0.0
 [0.6.0]: https://github.com/puckhead73/nhl-legacy-recomp/releases/tag/v0.6.0
