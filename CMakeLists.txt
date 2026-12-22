@@ -30,6 +30,9 @@ set(NHLLEGACY_SOURCES
     # spin. Off on Windows by default; NHL_GPU_WAIT_SLEEP_US=<us> (0 = yield only)
     # turns it on. From upstream PR puckhead73/nhl-legacy-recomp#20.
     src/gpu_wait_backoff.cpp
+    # Sound blips: an untouched decoder buffer was reported as full, so leftovers of an
+    # earlier sound were played. On by default; NHL_XMA_BLIP_FIX=0 turns it off.
+    src/xma_blip_fix.cpp
     # High-cut engine (H-1): D3D9 logical resource graph — pass-through hooks that
     # build the EDRAM-free RT/texture/resolve graph. Env-gated (NHL_HIGHCUT); no
     # behavior change. Supersedes the M1 correlation tap (gpu/hooks/d3d9_tap.cpp,
