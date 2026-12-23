@@ -411,6 +411,17 @@ chirps in play, worse goal horns and transition-movie audio, and the menu scroll
 Not adopted. A build with only the codegen fixes awaits a listening test. The blips themselves were
 solved separately on 2026-12-22 (`src/xma_blip_fix.cpp`).
 
+**Sound going silent (2026-12-23, cause and fix VERIFIED).**
+- Symptom: at a period end the log filled with `Reserved bit is not implemented` and every channel of the
+  recorded sound was exactly zero. It did not happen in every game.
+- A test runtime that kept each decoder's last packets showed a buffer of the crowd stream holding bytes
+  from the wrong place in `crowds.ast`. `XmaContext::Decode` then stepped back inside the packet and
+  `Work()` never returned. In a model of the decoder, 6.6% of 20,000 wrongly cut pieces did this.
+- Fix: `sdk/rexglue-xma-damaged-packet.patch`. The `broken frame` and `no bits to copy` log lines still
+  appear when such a piece comes along; they are harmless now.
+- **Still open:** why the game passes the wrong piece. Perhaps its read-ahead overwrites data that is
+  still waiting to be decoded (INFERRED from the file positions).
+
 - **Timer:** the vblank thread and vsync-mode GPU waits sleep in 1 ms steps that Windows rounds to ~15.6 ms; the game now calls `timeBeginPeriod(1)` (`NHL_TIMER_1MS=0` disables).
 - **Heavy scenes are limited by resolve read-backs, not by the CPU.** The GPU Commands thread is only ~40% busy; a guest thread shows 98–99% in every scene (including 30 fps cutscenes and 114 fps runs), so it spins rather than limits. With read-backs off (`NHL_VK_NO_READBACK=1`, equipment green/missing) V-Sync-off fps went 68.9 → 113.8 median and 44 → 96 in the heaviest scenes. A diagnostic (`NHL_VK_RB_LOG=1`) lists every read-back target per 5 s: normal play has 6 drains/frame (four 960 KB targets; one, `0x1A6E9000`, resolved 3–4× per frame), heavier stretches up to 16 (plus three 2.3 MB goalie targets and two 240 KB targets); drains took ~36% of the CP thread.
 - **Read-back mode:** stock "fast" (previous-frame copy, never waits) kept equipment correct but produced one wrong helmet for a whole game: it hands the guest the previous resolve of the same address, which for a scratch target reused several times per frame or a one-off composite is different content, and it never checked the copy had finished. "Safe fast" (`sdk/rexglue-vp6-bridge-delta.patch`) uses the previous-frame copy only for targets resolved exactly once per frame whose copy has completed, and reads everything else back synchronously; the game now sets `readback_resolve=fast` (`NHL_VK_READBACK_MODE=full|fast|some|none` overrides; `NHL_VK_RB_FAST_UNSAFE=1` restores stock fast). Remaining drains (~4.9 ms/frame) are almost all the reused `0x1A6E9000` target plus the two 240 KB targets, so the heaviest scenes still dip (39 fps band median). Next lever: per-use copies for the reused target, or on-demand read-back on guest access (the SDK's read-watch "data providers" are unimplemented TODOs).

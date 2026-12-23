@@ -32,6 +32,26 @@ version with the one before it.
 
 ## [Unreleased]
 
+**Updating from 1.1.0:** one new SDK patch. Reset the SDK tree
+(`git -C third_party\rexglue-sdk checkout -- .`), run `scripts\setup_sdk.ps1`, rebuild the SDK
+(`_ffx_sdk_configure.bat`, `_ffx_sdk_build_install.bat`), then rebuild the game. Codegen is not needed.
+
+### Fixed
+
+- **All sound could go silent until the game was closed**, seen at the end of a period
+  (`sdk/rexglue-xma-damaged-packet.patch`).
+  - Cause: now and then the game passes the sound decoder a piece of its crowd recording
+    (`audio/sfx/crowds.ast`) that is cut from the wrong place. Why it does so is not known. On some of
+    these pieces the SDK's decoder stepped back inside the packet and decoded the same part forever.
+    One thread decodes every sound, so everything went silent, and the log grew by over 100 MB.
+  - Now the decoder drops a damaged packet and goes on with the next one.
+  - Tested on 2026-12-23 in a modified copy of the game with this runtime. Without the fix, one damaged
+    packet put in on purpose silenced the game; with it, the sound went on after 20 of them. Two games
+    were then played into the second period; damaged packets came up in both, without a loop.
+- **Three period horns (sound banks 000, 001 and 100) should no longer lose a piece.** A sound frame
+  whose header is split over two packets was skipped. Backported from upstream rexglue-sdk commit
+  7098dd81 (PR #737), in the same patch. Found by checking the sound data; not compared by ear.
+
 ## [1.1.0] - 2026-12-22 — steadier frame rate, clean movies, no sound blips
 
 **Updating from 1.0.0:** five new SDK patches were added, and one of them changes the recompiled

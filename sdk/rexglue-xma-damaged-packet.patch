@@ -1,0 +1,79 @@
+diff --git a/src/audio/xma_context.cpp b/src/audio/xma_context.cpp
+index 451eb47..8418a99 100644
+--- a/src/audio/xma_context.cpp
++++ b/src/audio/xma_context.cpp
+@@ -336,8 +336,10 @@ kPacketInfo XmaContext::GetPacketInfo(uint8_t* packet, uint32_t frame_offset) {
+     packet_info.current_frame_size_ = first_frame_offset - frame_offset;
+   }
+ 
++  bool has_split_header_frame = false;
+   while (true) {
+     if (stream.BitsRemaining() < kBitsPerFrameHeader) {
++      has_split_header_frame = stream.BitsRemaining() > 0;
+       break;
+     }
+ 
+@@ -372,6 +374,13 @@ kPacketInfo XmaContext::GetPacketInfo(uint8_t* packet, uint32_t frame_offset) {
+       }
+       packet_info.frame_count_ = xma2_frame_count;
+     }
++  } else if (has_split_header_frame) {
++    // XMA1 packet whose last frame has its 15-bit header split over two packets: count it, so the
++    // frame before it moves on to it and it is itself treated as the last one (rexglue-sdk 7098dd81).
++    if (packet_info.current_frame_size_ == 0 && stream.offset_bits() == frame_offset) {
++      packet_info.current_frame_ = packet_info.frame_count_;
++    }
++    packet_info.frame_count_++;
+   }
+   return packet_info;
+ }
+@@ -552,6 +561,8 @@ void XmaContext::Decode(XMA_CONTEXT_DATA* data) {
+   if (packet_index == -1) {
+     REXAPU_ERROR("XmaContext {}: Invalid packet index. Input read offset: {}", id(),
+                  static_cast<uint32_t>(data->input_buffer_read_offset));
++    // Drop the buffer: returning with nothing changed would make Work() try the same thing forever.
++    SwapInputBuffer(data);
+     return;
+   }
+ 
+@@ -559,15 +570,18 @@ void XmaContext::Decode(XMA_CONTEXT_DATA* data) {
+   const uint32_t packet_first_frame_offset = xma::GetPacketFrameOffset(packet);
+   uint32_t relative_offset = data->input_buffer_read_offset % kBitsPerPacket;
+ 
+-  if (relative_offset < packet_first_frame_offset) {
++  const uint8_t skip_count = xma::GetPacketSkipCount(packet);
++  // No frame begins in this packet: marked so (0xFF), or the start lies outside it (damaged data).
++  const bool no_frame_in_packet =
++      skip_count == 0xFF || packet_first_frame_offset > kMaxFrameSizeinBits;
++
++  if (relative_offset < packet_first_frame_offset && !no_frame_in_packet) {
+     data->input_buffer_read_offset = (packet_index * kBitsPerPacket) + packet_first_frame_offset;
+     relative_offset = packet_first_frame_offset;
+   }
+ 
+-  const uint8_t skip_count = xma::GetPacketSkipCount(packet);
+-
+-  // Full packet skip (0xFF) -- no new frames begin in this packet.
+-  if (skip_count == 0xFF) {
++  // Full packet skip -- no new frames begin in this packet.
++  if (no_frame_in_packet) {
+     uint32_t next_input_offset =
+         GetNextPacketReadOffset(current_input_buffer, packet_index + 1, current_input_packet_count);
+     if (next_input_offset == kBitsPerPacketHeader) {
+@@ -668,8 +682,14 @@ void XmaContext::Decode(XMA_CONTEXT_DATA* data) {
+   if (!packet_info.isLastFrameInPacket()) {
+     const uint32_t next_frame_offset =
+         (data->input_buffer_read_offset + bits_to_copy) % kBitsPerPacket;
+-    data->input_buffer_read_offset = (packet_index * kBitsPerPacket) + next_frame_offset;
+-    return;
++    const uint32_t next_offset = (packet_index * kBitsPerPacket) + next_frame_offset;
++    // The next frame always lies further on. A step back means the packet is damaged (NHL Legacy now and
++    // then hands over a wrongly cut piece of its crowd stream). Following it would decode the same
++    // piece forever and, as one thread decodes every sound, silence the game: go to the next packet.
++    if (next_offset > data->input_buffer_read_offset) {
++      data->input_buffer_read_offset = next_offset;
++      return;
++    }
+   }
+ 
+   uint32_t next_input_offset =

@@ -81,7 +81,11 @@ $patches = @(
     (Join-Path $repo "sdk\rexglue-sdl-guide-mapping-fix.patch"),
     # NHL_VK_RB_SKIP_MULTI=1 (off by default): skip the CPU readback for targets resolved
     # 2+ times per frame (blur/bloom scratch targets), wherever they sit in memory.
-    (Join-Path $repo "sdk\rexglue-readback-skip-multi.patch")
+    (Join-Path $repo "sdk\rexglue-readback-skip-multi.patch"),
+    # The XMA decoder never steps back inside a packet: a damaged one (the game now and
+    # then passes a wrongly cut piece of its crowd stream) sent it round in circles, which
+    # silenced every sound. Also upstream 7098dd81: XMA1 frame headers split over two packets.
+    (Join-Path $repo "sdk\rexglue-xma-damaged-packet.patch")
 )
 $lfDir = Join-Path $repo "out\sdk-patches-lf"
 New-Item -ItemType Directory -Force $lfDir | Out-Null
