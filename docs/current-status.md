@@ -1,6 +1,6 @@
-# Current status — sticktoss 1.1.0
+# Current status — sticktoss 1.1.1
 
-**Updated 2026-12-22**, for the **1.1.0** release of the fork (tag `v1.1.0` on `master`, which also
+**Updated 2026-12-25**, for the **1.1.1** release of the fork (tag `v1.1.1` on `master`, which also
 takes new work; `1.0.0` is the frozen first release). This page is the short "what is current" snapshot. The detail lives in:
 
 - [`../ROADMAP.md`](../ROADMAP.md) — status review, every test session with its measurements, open
@@ -90,6 +90,7 @@ Listed in the CHANGELOG's 1.1.0 **Known issues** and tracked in the ROADMAP. In 
   (2026-12-11); other modes still to check, Be a Pro first
 - ~~striped replay-transition logo (VP6 movie)~~ fixed 2026-12-09 by the codegen patch (seen in game)
 - ~~audio blips and a wrong menu scroll sound~~ fixed 2026-12-22 (`src/xma_blip_fix.cpp`)
+- ~~all sound going silent until the game was closed~~ fixed in 1.1.1 (`sdk/rexglue-xma-damaged-packet.patch`)
 - odd puck and goal behaviour seen only with V-Sync off
 - ~~rumble reported as failure~~ fixed on master (not yet felt in play)
 - ~~Share/touchpad opens the overlay~~ fixed 2026-12-11 (PR #20 patch)
@@ -116,6 +117,6 @@ optionally `--user_data_root` / `--cache_root` for saves and the shader cache).
 
 ## Release
 
-The fork's releases are tagged `vX.Y.Z` (first: **v1.0.0**, latest: **v1.1.0**). The upstream project's packaging script,
+The fork's releases are tagged `vX.Y.Z` (first: **v1.0.0**, latest: **v1.1.1**). The upstream project's packaging script,
 [`../release/package.ps1`](../release/package.ps1), is unchanged and has not been used for a fork
 release yet.

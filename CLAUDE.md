@@ -7,7 +7,7 @@ into a native Windows game, built on the ReXGlue SDK (Xenia-derived runtime) wit
 - Remotes: `origin` = `mlametta/sticktoss` (ours), `upstream` = `puckhead73/nhl-legacy-recomp` (read-only).
 - Branches: `master` = working branch (new work goes under **[Unreleased]** in `CHANGELOG.md`);
   `1.0.0` = frozen known-good build; `build/portable-toolchain-and-fixes` = superseded, keep.
-- Tags: `v1.0.0` (first fork release, 2026-12-05), `v1.1.0` (2026-12-22). Upstream tags `v0.1.0`–`v0.6.0` are theirs.
+- Tags: `v1.0.0` (first fork release, 2026-12-05), `v1.1.0` (2026-12-22), `v1.1.1` (2026-12-25). Upstream tags `v0.1.0`–`v0.6.0` are theirs.
 - Versioning: SemVer as written at the top of `CHANGELOG.md` (Added/Changed → minor, fixes only →
   patch, user action needed → major).
 
@@ -98,8 +98,10 @@ Where things are documented (read these before re-deriving anything):
 - The overlay's Lighting / Color Grade section does nothing in from-source builds. Its SDK pass exists
   only in the original v0.6.0 release runtime.
 
-## State as of 2026-12-22
+## State as of 2026-12-25
 
+- 1.1.1 is released: two SDK patches (9 and 10): sound no longer goes silent on damaged packets, and
+  textures or shapes changed at the wrong moment are loaded again.
 - 1.1.0 is released: read-back skip on by default, movies fixed, PR #20 fixes, sound blips fixed
   (`src/xma_blip_fix.cpp`; don't copy rexglue PR 738 instead, see its issue 771).
 - Known issues and the gap list: CHANGELOG 1.1.0 "Known issues" and ROADMAP sections 3–4. In short:

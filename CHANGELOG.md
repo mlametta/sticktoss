@@ -28,13 +28,18 @@ version with the one before it.
 |----------|------------------------------------------------------------------------------------|
 | 0.6.0    | Upstream release this fork starts from (puckhead73/nhl-legacy-recomp)              |
 | 1.0.0    | Builds on any PC from one folder; matches and beats the release's speed            |
-| 1.1.0    | Steady 60 fps in exhibition games, clean movies, no more sound blips (current)     |
+| 1.1.0    | Steady 60 fps in exhibition games, clean movies, no more sound blips               |
+| 1.1.1    | Sound no longer goes silent mid-game; no more drawing from old data (current)      |
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [1.1.1] - 2026-12-25 — sound no longer goes silent, no drawing from old data
+
 **Updating from 1.1.0:** two new SDK patches. Reset the SDK tree
 (`git -C third_party\rexglue-sdk checkout -- .`), run `scripts\setup_sdk.ps1`, rebuild the SDK
-(`_ffx_sdk_configure.bat`, `_ffx_sdk_build_install.bat`), then rebuild the game. Codegen is not needed.
+(`_ffx_sdk_configure.bat`, `_ffx_sdk_build_install.bat`), then rebuild the game. Codegen is not needed. Saves and settings need no change.
 
 ### Fixed
 
@@ -280,7 +285,8 @@ release: the game itself runs replays and cutscenes at 30.
 The upstream release this fork was created from (commit `0852183`). Nothing in it was changed by the
 fork; see the upstream project for its history.
 
-[Unreleased]: https://github.com/mlametta/sticktoss/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/mlametta/sticktoss/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/mlametta/sticktoss/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/mlametta/sticktoss/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/mlametta/sticktoss/compare/v0.6.0...v1.0.0
 [0.6.0]: https://github.com/puckhead73/nhl-legacy-recomp/releases/tag/v0.6.0
