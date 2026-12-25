@@ -32,7 +32,7 @@ version with the one before it.
 
 ## [Unreleased]
 
-**Updating from 1.1.0:** one new SDK patch. Reset the SDK tree
+**Updating from 1.1.0:** two new SDK patches. Reset the SDK tree
 (`git -C third_party\rexglue-sdk checkout -- .`), run `scripts\setup_sdk.ps1`, rebuild the SDK
 (`_ffx_sdk_configure.bat`, `_ffx_sdk_build_install.bat`), then rebuild the game. Codegen is not needed.
 
@@ -51,6 +51,20 @@ version with the one before it.
 - **Three period horns (sound banks 000, 001 and 100) should no longer lose a piece.** A sound frame
   whose header is split over two packets was skipped. Backported from upstream rexglue-sdk commit
   7098dd81 (PR #737), in the same patch. Found by checking the sound data; not compared by ear.
+- **Player poses and movie frames could be drawn from old data** (`sdk/rexglue-sync-recheck.patch`).
+  - Cause: a texture was marked up to date just before the SDK began to watch it for changes. A change
+    in between was missed until the next one. Counted with V-Sync on: about 400 times in the opening
+    movies, then about 300 times in three minutes of a match, where the sampled cases were all
+    player bone data.
+  - Now such a texture stays marked as old and is loaded again at its next use. Backported from
+    upstream rexglue-sdk 36cd208e and b9211fe9. `NHL_VK_TEX_RECHECK=0` turns it off.
+  - Whether the old data was visible on screen is not known.
+- **Two smaller SDK faults, in the same patch.** Neither was seen to cause trouble in this game.
+  - Shapes rewritten in place could be drawn with old contents (upstream cf75b896, part of 7e31d553).
+    In 9.8 million checks during a game this did not happen once. `NHL_VK_VTX_RECHECK=0` turns it off.
+  - The last new shaders of a session could be left unsaved (upstream cdc0d042).
+  - Speed: tested on 2026-12-25 in a modified copy of the game, with the first two fixes switched on and
+    off every 8 frames within two games (about 22,000 frames, V-Sync off): no measurable difference.
 
 ## [1.1.0] - 2026-12-22 — steadier frame rate, clean movies, no sound blips
 

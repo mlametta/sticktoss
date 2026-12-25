@@ -85,7 +85,11 @@ $patches = @(
     # The XMA decoder never steps back inside a packet: a damaged one (the game now and
     # then passes a wrongly cut piece of its crowd stream) sent it round in circles, which
     # silenced every sound. Also upstream 7098dd81: XMA1 frame headers split over two packets.
-    (Join-Path $repo "sdk\rexglue-xma-damaged-packet.patch")
+    (Join-Path $repo "sdk\rexglue-xma-damaged-packet.patch"),
+    # Backports of upstream cf75b896 + 7e31d553 (vertex buffers rewritten in place),
+    # 36cd208e + b9211fe9 (textures written between upload and watch) and cdc0d042
+    # (the shader storage writer flushes when asked, not at the next new shader).
+    (Join-Path $repo "sdk\rexglue-sync-recheck.patch")
 )
 $lfDir = Join-Path $repo "out\sdk-patches-lf"
 New-Item -ItemType Directory -Force $lfDir | Out-Null

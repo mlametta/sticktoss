@@ -22,7 +22,7 @@ here. Where they disagree with this page, this page and the ROADMAP win.
   the default. Other values (`rov`, `rtv`) fall through to host render targets and draw the 3D scene
   black. The GPU must support `VK_EXT_fragment_shader_interlock` (an RTX 2070 does).
 - **ReXGlue SDK:** built from source by the project at `third_party/rexglue-sdk`, pinned to
-  `bd9b519`, with nine patches applied in order by
+  `bd9b519`, with ten patches applied in order by
   [`../scripts/setup_sdk.ps1`](../scripts/setup_sdk.ps1):
   1. [`../sdk/rexglue-vulkan-nhl-legacy-bd9b519.patch`](../sdk/rexglue-vulkan-nhl-legacy-bd9b519.patch)
      — title fixes: signed BC5/DXN equipment normal maps, jersey font (`exp_adjust` word 3), the
@@ -47,8 +47,11 @@ here. Where they disagree with this page, this page and the ROADMAP win.
   9. [`../sdk/rexglue-xma-damaged-packet.patch`](../sdk/rexglue-xma-damaged-packet.patch) — the sound
      decoder drops damaged packets instead of looping on them (which silenced the game), and reads
      XMA1 frame headers that are split over two packets.
+  10. [`../sdk/rexglue-sync-recheck.patch`](../sdk/rexglue-sync-recheck.patch) — textures (player
+      poses included) and shapes changed at the wrong moment are loaded again; new shaders are saved
+      without waiting for the next one. Backports of upstream rexglue-sdk fixes.
 
-  Patches 5–9 don't touch the recompiler, so adding them needs an SDK rebuild but no codegen run.
+  Patches 5–10 don't touch the recompiler, so adding them needs an SDK rebuild but no codegen run.
   `setup_sdk.ps1` cannot add patches on top of a partly patched tree. Reset it first with
   `git -C third_party\rexglue-sdk checkout -- .`, then run the script again.
 

@@ -1,0 +1,276 @@
+diff --git a/include/rex/graphics/shared_memory.h b/include/rex/graphics/shared_memory.h
+index b05df6aa..a334de03 100644
+--- a/include/rex/graphics/shared_memory.h
++++ b/include/rex/graphics/shared_memory.h
+@@ -80,6 +80,19 @@ class SharedMemory {
+   bool RequestRanges(const std::pair<uint32_t, uint32_t>* ranges, size_t count);
+   bool RequestRange(uint32_t start, uint32_t length);
+ 
++  // Whether every page of the range holds the current guest data (uploaded, or
++  // written by the GPU, and not modified by the CPU since). Lock the global
++  // critical region if the answer must stay true while acting on it (upstream
++  // rexglue-sdk 36cd208e).
++  bool IsRangeValid(uint32_t start, uint32_t length) const;
++
++  // Grows each time pages may lose their valid state other than by a GPU write.
++  // If it hasn't changed since before the last request, no requested page has
++  // been invalidated since (upstream rexglue-sdk 7e31d553).
++  uint64_t invalidation_generation() const {
++    return invalidation_generation_.load(std::memory_order_acquire);
++  }
++
+   // Marks the range and, if not exact_range, potentially its surroundings
+   // (to up to the first GPU-written page, as an access violation exception
+   // count optimization) as modified by the CPU, also invalidating GPU-written
+@@ -199,6 +212,7 @@ class SharedMemory {
+   // Dirty state tracking for frame-end page-state refresh.
+   std::atomic<bool> gpu_written_data_dirty_{false};
+   std::atomic<uint32_t> dirty_blocks_{0};
++  std::atomic<uint64_t> invalidation_generation_{0};
+   uint32_t num_system_page_flags_ = 0;
+ 
+   static std::pair<uint32_t, uint32_t> MemoryInvalidationCallbackThunk(
+diff --git a/src/graphics/pipeline/texture/cache.cpp b/src/graphics/pipeline/texture/cache.cpp
+index c7c824e3..66207f93 100644
+--- a/src/graphics/pipeline/texture/cache.cpp
++++ b/src/graphics/pipeline/texture/cache.cpp
+@@ -11,6 +11,7 @@
+ 
+ #include <algorithm>
+ #include <cstdint>
++#include <cstdlib>
+ #include <utility>
+ 
+ #include <rex/assert.h>
+@@ -659,11 +660,16 @@ TextureCache::Texture::Texture(TextureCache& texture_cache, const TextureKey& ke
+ }
+ 
+ TextureCache::Texture::~Texture() {
+-  if (mips_watch_handle_) {
+-    texture_cache().shared_memory().UnwatchMemoryRange(mips_watch_handle_);
+-  }
+-  if (base_watch_handle_) {
+-    texture_cache().shared_memory().UnwatchMemoryRange(base_watch_handle_);
++  {
++    // Watches fire on guest threads and clear the handles under this (recursive)
++    // lock, so read and unlink them under it (upstream rexglue-sdk b9211fe9).
++    auto global_lock = texture_cache_.global_critical_region_.Acquire();
++    if (mips_watch_handle_) {
++      texture_cache().shared_memory().UnwatchMemoryRange(mips_watch_handle_);
++    }
++    if (base_watch_handle_) {
++      texture_cache().shared_memory().UnwatchMemoryRange(base_watch_handle_);
++    }
+   }
+ 
+   if (in_usage_list_) {
+@@ -685,14 +691,34 @@ TextureCache::Texture::~Texture() {
+ void TextureCache::Texture::MakeUpToDateAndWatch(
+     const std::unique_lock<std::recursive_mutex>& global_lock) {
+   SharedMemory& shared_memory = texture_cache().shared_memory();
+-  if (base_outdated_) {
++  // If the CPU wrote to the range after it was uploaded, but before it is watched
++  // here, no watch reports it: keep the texture outdated so that the next use
++  // loads it again (upstream rexglue-sdk 36cd208e). NHL_VK_TEX_RECHECK=0 turns
++  // it off.
++  static const bool recheck = [] {
++    const char* e = std::getenv("NHL_VK_TEX_RECHECK");
++    return !(e && *e == '0');
++  }();
++  auto written_before_watch = [&](uint32_t start, uint32_t length) {
++    if (!recheck || shared_memory.IsRangeValid(start, length)) {
++      return false;
++    }
++    texture_cache().texture_became_outdated_.store(true, std::memory_order_release);
++    static uint64_t count = 0;
++    if (++count <= 20 || !(count % 100)) {
++      REXGPU_INFO("[nhl-sync] texture 0x{:08X}+0x{:X} written before watch (#{})", start, length,
++                  count);
++    }
++    return true;
++  };
++  if (base_outdated_ && !written_before_watch(key().base_page << 12, GetGuestBaseSize())) {
+     assert_not_zero(GetGuestBaseSize());
+     base_outdated_ = false;
+     base_watch_handle_ = shared_memory.WatchMemoryRange(
+         key().base_page << 12, GetGuestBaseSize(), TextureCache::WatchCallback, this, nullptr, 0);
+     outdated_mask_.fetch_and(~kOutdatedBitBase, std::memory_order_release);
+   }
+-  if (mips_outdated_) {
++  if (mips_outdated_ && !written_before_watch(key().mip_page << 12, GetGuestMipsSize())) {
+     assert_not_zero(GetGuestMipsSize());
+     mips_outdated_ = false;
+     mips_watch_handle_ = shared_memory.WatchMemoryRange(
+diff --git a/src/graphics/shared_memory.cpp b/src/graphics/shared_memory.cpp
+index 5cb4e40a..067b36c3 100644
+--- a/src/graphics/shared_memory.cpp
++++ b/src/graphics/shared_memory.cpp
+@@ -153,6 +153,7 @@ void SharedMemory::InvalidateAllPages() {
+   // Force a refresh on the next frame-end sync.
+   dirty_blocks_.store(UINT32_MAX, std::memory_order_relaxed);
+   gpu_written_data_dirty_.store(true, std::memory_order_relaxed);
++  invalidation_generation_.fetch_add(1, std::memory_order_release);
+ }
+ 
+ void SharedMemory::SetSystemPageBlocksValidWithGpuDataWritten() {
+@@ -191,6 +192,7 @@ void SharedMemory::SetSystemPageBlocksValidWithGpuDataWritten() {
+   if (dirty_mask == 0) {
+     // Dirty without a block mask: refresh everything, as before.
+     std::memcpy(active, gpu_written, num_system_page_flags_ * sizeof(uint64_t));
++    invalidation_generation_.fetch_add(1, std::memory_order_release);
+     return;
+   }
+   while (dirty_mask) {
+@@ -205,6 +207,7 @@ void SharedMemory::SetSystemPageBlocksValidWithGpuDataWritten() {
+     std::memcpy(active + entry_offset, gpu_written + entry_offset,
+                 entry_count * sizeof(uint64_t));
+   }
++  invalidation_generation_.fetch_add(1, std::memory_order_release);
+ }
+ 
+ void SharedMemory::ClearCache() {
+@@ -651,6 +654,34 @@ bool SharedMemory::RequestRanges(const std::pair<uint32_t, uint32_t>* ranges, si
+   return UploadRanges(upload_ranges_);
+ }
+ 
++bool SharedMemory::IsRangeValid(uint32_t start, uint32_t length) const {
++  if (!length || start >= kBufferSize) {
++    return true;
++  }
++  const uint64_t* valid_flags = active_valid_flags_.load(std::memory_order_acquire);
++  if (!valid_flags) {
++    return false;
++  }
++  length = std::min(length, kBufferSize - start);
++  uint32_t page_first = start >> page_size_log2_;
++  uint32_t page_last = (start + length - 1) >> page_size_log2_;
++  uint32_t block_first = page_first >> 6;
++  uint32_t block_last = page_last >> 6;
++  for (uint32_t i = block_first; i <= block_last; ++i) {
++    uint64_t range_bits = UINT64_MAX;
++    if (i == block_first) {
++      range_bits &= ~((uint64_t(1) << (page_first & 63)) - 1);
++    }
++    if (i == block_last && (page_last & 63) != 63) {
++      range_bits &= (uint64_t(1) << ((page_last & 63) + 1)) - 1;
++    }
++    if ((valid_flags[i] & range_bits) != range_bits) {
++      return false;
++    }
++  }
++  return true;
++}
++
+ bool SharedMemory::RequestRange(uint32_t start, uint32_t length) {
+   std::pair<uint32_t, uint32_t> range(start, length);
+   return RequestRanges(&range, 1);
+@@ -717,6 +748,7 @@ std::pair<uint32_t, uint32_t> SharedMemory::MemoryInvalidationCallback(
+   }
+   gpu_written_data_dirty_.store(true, std::memory_order_relaxed);
+   dirty_blocks_.fetch_or(dirty_blocks_mask, std::memory_order_relaxed);
++  invalidation_generation_.fetch_add(1, std::memory_order_release);
+ 
+   {
+     uint32_t inv_start = page_first << page_size_log2_;
+diff --git a/src/graphics/vulkan/command_processor.cpp b/src/graphics/vulkan/command_processor.cpp
+index 97e45e1a..06ef31c2 100644
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -27,6 +27,7 @@
+ #include <vector>
+ 
+ #include <SPIRV/GlslangToSpv.h>
++#include <xxhash.h>
+ #include <glslang/Public/ShaderLang.h>
+ #include <rex/assert.h>
+ #include <rex/cvar.h>
+@@ -3999,6 +4000,25 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t
+   }
+ 
+   // Ensure vertex buffers are resident.
++  // The guest may rewrite a buffer in place, so the same address and size don't
++  // mean the same contents: always request the range, and check again when any
++  // page was invalidated since the last draw (upstream rexglue-sdk cf75b896 and
++  // 7e31d553). NHL_VK_VTX_RECHECK=0 brings back the old skip. NHL_VK_SYNC_LOG=1
++  // counts what the old skip would have missed (slow: hashes the buffers).
++  static const bool vtx_recheck = [] {
++    const char* e = std::getenv("NHL_VK_VTX_RECHECK");
++    return !(e && *e == '0');
++  }();
++  static const bool vtx_sync_log = std::getenv("NHL_VK_SYNC_LOG") != nullptr;
++  if (vtx_recheck) {
++    static uint64_t vtx_generation = UINT64_MAX;
++    uint64_t generation = shared_memory_->invalidation_generation();
++    if (vtx_generation != generation) {
++      vtx_generation = generation;
++      vertex_buffers_in_sync_[0] = 0;
++      vertex_buffers_in_sync_[1] = 0;
++    }
++  }
+   const Shader::ConstantRegisterMap& constant_map_vertex = vertex_shader->constant_register_map();
+   for (uint32_t i = 0; i < rex::countof(constant_map_vertex.vertex_fetch_bitmap); ++i) {
+     uint32_t vfetch_bits_remaining = constant_map_vertex.vertex_fetch_bitmap[i];
+@@ -4031,11 +4051,47 @@ bool VulkanCommandProcessor::IssueDraw(xenos::PrimitiveType prim_type, uint32_t
+           return false;
+       }
+       VertexBufferState& state = vertex_buffer_states_[vfetch_index];
+-      if (state.address == vfetch_constant.address && state.size == vfetch_constant.size) {
++      bool vtx_same_range =
++          state.address == vfetch_constant.address && state.size == vfetch_constant.size;
++      if (vtx_same_range && !vtx_recheck) {
+         vertex_buffers_in_sync_[vfetch_index >> 6] |= vfetch_bit;
+         continue;
+       }
+-      if (!shared_memory_->RequestRange(vfetch_constant.address << 2, vfetch_constant.size << 2)) {
++      if (vtx_sync_log) {
++        // 0 checks, 1 same range, 2 of these invalid, 3 of these really changed.
++        static uint64_t counts[4] = {};
++        static uint64_t hashes[96] = {};
++        uint32_t start = vfetch_constant.address << 2, length = vfetch_constant.size << 2;
++        bool valid = shared_memory_->IsRangeValid(start, length);
++        ++counts[0];
++        counts[1] += vtx_same_range;
++        if (!valid || !vtx_same_range) {
++          uint64_t hash =
++              uint64_t(start) + length <= SharedMemory::kBufferSize
++                  ? XXH3_64bits(memory_->TranslatePhysical<const uint8_t*>(start), length)
++                  : 0;
++          if (vtx_same_range) {
++            ++counts[2];
++            if (hash != hashes[vfetch_index]) {
++              if (++counts[3] <= 40) {
++                REXGPU_INFO("[nhl-sync] vertex buffer {} 0x{:08X}+0x{:X} rewritten in place",
++                            vfetch_index, start, length);
++              }
++            }
++          }
++          hashes[vfetch_index] = hash;
++        }
++        if (!(counts[0] % 200000)) {
++          REXGPU_INFO("[nhl-sync] vertex checks {} same range {} invalid {} rewritten {}",
++                      counts[0], counts[1], counts[2], counts[3]);
++        }
++      }
++      bool vtx_in_memory =
++          (uint64_t(vfetch_constant.address) + vfetch_constant.size) << 2 <=
++          SharedMemory::kBufferSize;
++      if (!(vtx_in_memory && shared_memory_->IsRangeValid(vfetch_constant.address << 2,
++                                                          vfetch_constant.size << 2)) &&
++          !shared_memory_->RequestRange(vfetch_constant.address << 2, vfetch_constant.size << 2)) {
+         REXGPU_ERROR(
+             "Failed to request vertex buffer at 0x{:08X} (size {}) in the shared "
+             "memory",
+diff --git a/src/graphics/vulkan/pipeline_cache.cpp b/src/graphics/vulkan/pipeline_cache.cpp
+index 91ac08f6..8d3139c1 100644
+--- a/src/graphics/vulkan/pipeline_cache.cpp
++++ b/src/graphics/vulkan/pipeline_cache.cpp
+@@ -3669,7 +3669,8 @@ void VulkanPipelineCache::StorageWriteThread() {
+         storage_write_flush_pipelines_ = false;
+         flush_pipelines = true;
+       }
+-      if (!shader && !write_pipeline) {
++      // Don't sleep on a flush request (upstream rexglue-sdk cdc0d042).
++      if (!shader && !write_pipeline && !flush_shaders && !flush_pipelines) {
+         storage_write_request_cond_.wait(lock);
+         continue;
+       }
