@@ -26,6 +26,9 @@
 /run_stderr.log
 /run_stdout.log
 
+# === Password of an online play server run from this folder ===
+/netplay-server/.env
+
 # === Local editor/tool settings ===
 .claude/settings.local.json
 

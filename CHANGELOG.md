@@ -36,8 +36,8 @@ version with the one before it.
 ### Added
 
 - **Online play against a friend (experimental, off unless switched on).** The game's own online head-to-head
-  match works again without Xbox or EA servers. One person runs a small server
-  ([netplay-server](netplay-server/README.md)); players type its address on the new *Online play* page of the F1
+  match works again without Xbox or EA servers. One person runs a small server, in a Proxmox container or with
+  Docker ([netplay-server](netplay-server/README.md)); players type its address on the new *Online play* page of the F1
   menu and swap a 6-letter code. Nobody opens a router port: match packets go straight to the other player when
   both routers allow it, otherwise through the server. Both players need the same version of the game, the same
   game files and the same rosters; the page says so when something differs.

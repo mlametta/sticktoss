@@ -1,0 +1,23 @@
+# The sticktoss server in Docker. Put the password in a file named .env next to this one (see README.md), then:
+#   docker compose up -d --build
+services:
+  sticktoss-server:
+    build: .
+    image: sticktoss-server
+    container_name: sticktoss-server
+    restart: unless-stopped
+    # The machine's own network, not Docker's: the server must see every player's real address, or the direct link
+    # between two players can't work and the limits per address would count all players as one.
+    network_mode: host
+    command: ["--port", "${STICKTOSS_PORT:-42130}"]
+    environment:
+      STICKTOSS_PASSWORD: ${STICKTOSS_PASSWORD:?put STICKTOSS_PASSWORD=... in the file .env, see README.md}
+    # It only needs the network: no writing, no special rights, little memory.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    pids_limit: 20
+    logging:
+      driver: json-file
+      options: {max-size: "1m", max-file: "3"}
