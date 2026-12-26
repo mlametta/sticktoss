@@ -18,6 +18,7 @@
 
 #include "renderer/core/nhl_input_gate.h"
 #include "renderer/core/nhl_settings.h"
+#include "src/netplay/netplay.h"
 
 // SDK GPU cvars driven by the cheap-win knobs. draw_resolution_scale_* are
 // defined in the SDK texture cache and read at backend init (VulkanTextureCache::
@@ -194,6 +195,10 @@ void NhlEnhancementsDialog::OnDraw(ImGuiIO& io) {
         ImGui::TextDisabled("waiting for first 1s window...");
       }
     }
+
+    // --- Online play (src/netplay) ---
+    nhl::netplay::DrawPage(tunables_ && tunables_->GetState() == ITunableStore::State::kReady &&
+                           tunables_->OverrideCount() > 0);
 
     // --- Display ---
     if (ImGui::CollapsingHeader("Display", ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -491,6 +496,10 @@ int NhlEnhancementsDialog::FindTunable(const char* name) const {
 void NhlEnhancementsDialog::DrawTunables() {
   if (!tunables_) return;
   if (!ImGui::CollapsingHeader("Engine Tunables")) return;
+  if (nhl::netplay::On()) {  // both PCs must play by the same numbers
+    ImGui::TextDisabled("Not while online play is on.");
+    return;
+  }
 
   using State = ITunableStore::State;
   const State st = tunables_->GetState();

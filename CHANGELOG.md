@@ -33,7 +33,20 @@ version with the one before it.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- **Online play against a friend (experimental, off unless switched on).** The game's own online head-to-head
+  match works again without Xbox or EA servers. One person runs a small server
+  ([netplay-server](netplay-server/README.md)); players type its address on the new *Online play* page of the F1
+  menu and swap a 6-letter code. Nobody opens a router port: match packets go straight to the other player when
+  both routers allow it, otherwise through the server. Both players need the same version of the game, the same
+  game files and the same rosters; the page says so when something differs.
+  Tested with two copies on one PC, on simulated bad lines too; not yet with two PCs or over a real internet line.
+
+### Changed
+
+- The game uses its own `log2f` instead of Windows': the same result on every PC (online play needs that), and
+  faster.
 
 ## [1.1.1] - 2026-12-25 — sound no longer goes silent, no drawing from old data
 

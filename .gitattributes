@@ -12,3 +12,5 @@
 # endings byte-for-byte. With core.autocrlf=true a normal Windows checkout
 # rewrote them to CRLF and every hunk failed to apply. Keep them untouched.
 *.patch -text
+# These run on Linux: keep Unix line endings in Windows checkouts too.
+netplay-server/* text eol=lf

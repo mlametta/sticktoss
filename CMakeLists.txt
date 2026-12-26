@@ -33,6 +33,13 @@ set(NHLLEGACY_SOURCES
     # Sound blips: an untouched decoder buffer was reported as full, so leftovers of an
     # earlier sound were played. On by default; NHL_XMA_BLIP_FIX=0 turns it off.
     src/xma_blip_fix.cpp
+    # Online head-to-head play without Xbox/EA servers. EXPERIMENTAL, off unless switched
+    # on (F1 menu, see netplay.h): network calls the SDK lacks, local sign-in, and the
+    # connection to the sticktoss server (netplay-server/) and the other player.
+    src/netplay/netplay.cpp
+    src/netplay/link.cpp
+    # The game's own log2f, the same on every PC (online play needs identical maths).
+    src/netplay/fixed_log2f.cpp
     # High-cut engine (H-1): D3D9 logical resource graph — pass-through hooks that
     # build the EDRAM-free RT/texture/resolve graph. Env-gated (NHL_HIGHCUT); no
     # behavior change. Supersedes the M1 correlation tap (gpu/hooks/d3d9_tap.cpp,
@@ -103,6 +110,14 @@ rexglue_setup_target(nhllegacy)
 # as the wrong glyphs; see ROADMAP.md "First build on this PC".
 target_compile_options(nhllegacy PRIVATE -fno-strict-aliasing -ffp-model=strict)
 
+# fixed_log2f.cpp replaces the import pointer __imp_log2f, which only works from a
+# plain object file (no link-time optimization). src/netplay uses Windows sockets
+# and Windows' SHA-256.
+set_source_files_properties(src/netplay/fixed_log2f.cpp PROPERTIES COMPILE_OPTIONS -fno-lto)
+if(WIN32)
+    target_link_libraries(nhllegacy PRIVATE ws2_32 bcrypt)
+endif()
+
 # Stage the prebuilt FidelityFX DLL next to the exe. It is linked as a delay-load
 # import, but Windows still refuses to start the exe when the DLL is absent
 # ("amd_fidelityfx_vk.dll was not found"), and the SDK's own staging helper is
@@ -130,7 +145,7 @@ if(NHLLEGACY_VULKAN_BACKEND)
     # In-game enhancements/settings overlay (Guide-button toggle + perf HUD +
     # supersampling). VK-gated: it reads the Vulkan fps tap and is only created
     # under NHL_VK_BACKEND. Uses the SDK ImGui drawer (rexui/imgui, already linked).
-    target_sources(nhllegacy PRIVATE renderer/core/nhl_overlay.cpp)
+    target_sources(nhllegacy PRIVATE renderer/core/nhl_overlay.cpp src/netplay/netplay_page.cpp)
     # Guest controller-input block while the overlay is open (overrides the guest
     # XamInputGetState import). VK-build-only so the default D3D12 build's input
     # path is unchanged.

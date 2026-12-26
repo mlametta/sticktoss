@@ -55,6 +55,7 @@
 #include "tunable_runtime.h"
 #include "union_device.h"
 #include "anim_decode.h"
+#include "netplay/netplay.h"
 
 // Runtime cvar (defined in rexruntime): when true, guest page 0 is
 // no-access. NHL Legacy's file-registration code (sub_82705510) walks an
@@ -540,6 +541,7 @@ class NhllegacyApp : public rex::ReXApp {
   // isolated in cache_dir. (The X360 .big files are EA "EB\0\3" — un-reversed,
   // LZX-compressed — so overlaying loose files is how we avoid repacking them.)
   void OnPostSetup() override {
+    nhl::netplay::Init(game_data_root());  // off unless switched on
     namespace fs = rex::filesystem;
     const std::filesystem::path cache_dir = cache_root() / "guest";
     std::error_code ec;
