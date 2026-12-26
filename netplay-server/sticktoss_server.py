@@ -37,6 +37,7 @@ CODE_LETTERS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"  # no 0/O, 1/I/L
 MAX_SESSIONS = 200       # players at once
 MAX_PER_ADDRESS = 24     # TCP connections from one address (a game uses 2-3)
 MAX_PLAYERS_PER_ADDRESS = 8
+MAX_WAITING = 100        # connections from everywhere that haven't signed in yet; a real player needs under a second
 MAX_MESSAGE = 32 * 1024  # bytes in one message from a game (the biggest seen: 3 KB)
 FIRST_LINE_S = 10
 IDLE_S = 90              # the player's line sends PING every 10 s
@@ -694,6 +695,8 @@ class Server:
         self.password = password
         self.players, self.by_key, self.by_code, self.rooms = {}, {}, {}, {}  # players by token
         self.addresses = {}      # open TCP connections per address
+        self.waiting = {}        # connections that haven't signed in yet, oldest first
+        self.flood_told = 0      # when the log last mentioned a flood of them
         self.wrong = {}          # address -> times of wrong passwords
         self.relayed = 0
 
@@ -709,12 +712,21 @@ class Server:
             writer.transport.abort()
             return
         self.addresses[address] = self.addresses.get(address, 0) + 1
+        self.waiting[writer] = True
+        if len(self.waiting) > MAX_WAITING:  # drop the oldest, not the newest: a flood can't keep real players out
+            oldest = next(iter(self.waiting))
+            del self.waiting[oldest]
+            oldest.transport.abort()
+            if not self.flood_told or time.monotonic() - self.flood_told > 60:
+                self.flood_told = time.monotonic()
+                log("many connections that don't sign in; dropping the oldest ones")
         try:
             writer.get_extra_info("socket").setsockopt(6, 1, 1)  # TCP_NODELAY
             first = await asyncio.wait_for(self.line(reader), FIRST_LINE_S)
             if first == ["STICKTOSS", str(VERSION), "HELLO"]:
                 await self.talk(reader, writer, address)
             elif len(first) == 4 and first[:3] == ["STICKTOSS", str(VERSION), "GAME"] and first[3] in self.players:
+                self.waiting.pop(writer, None)
                 await self.game(self.players[first[3]], reader, writer)
             elif first[:1] == ["STICKTOSS"] and first[1:2] != [str(VERSION)]:
                 send(writer, b"NO server_version\n")
@@ -723,6 +735,7 @@ class Server:
         except (TypeError, ValueError, KeyError, AttributeError, IndexError, RecursionError) as e:  # a message that makes no sense
             log("connection closed, message not understood:", type(e).__name__)
         finally:
+            self.waiting.pop(writer, None)
             self.addresses[address] -= 1
             if not self.addresses[address]:
                 del self.addresses[address]
@@ -752,6 +765,7 @@ class Server:
             send(writer, f"NO {no}\n".encode())
             await writer.drain()
             return
+        self.waiting.pop(writer, None)
         if p.gone_timer:
             p.gone_timer.cancel()
             p.gone_timer = None

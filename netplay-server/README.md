@@ -81,6 +81,8 @@ With neither: `STICKTOSS_PASSWORD=... python3 sticktoss_server.py --port 42130`.
 ## Safety
 
 - Only players with the server password get past the first line; ten wrong tries lock an address out for ten minutes.
+- At most 100 connections may wait to sign in; when more come, the oldest are dropped. That keeps a simple flood from
+  locking your friends out. Nothing here can stop somebody from filling your whole internet line.
 - The service runs as a user of its own that can write nothing and see no home folders. The Docker container is just as
   closed: no rights, nothing writable, 128 MB of memory at most.
 - Addresses are never written to the log. Player names are.
