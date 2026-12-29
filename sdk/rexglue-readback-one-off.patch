@@ -1,0 +1,51 @@
+diff --git a/src/graphics/vulkan/command_processor.cpp b/src/graphics/vulkan/command_processor.cpp
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -4523,7 +4523,46 @@
+     const char* e = std::getenv("NHL_VK_READBACK_MAX_LEN");
+     s_rb_max_len = (e && *e) ? std::strtoll(e, nullptr, 0) : 0;
+   }
+-  const bool size_skip = (s_rb_max_len > 0 && written_length > uint32_t(s_rb_max_len));
++  bool size_skip = (s_rb_max_len > 0 && written_length > uint32_t(s_rb_max_len));
++
++  // One-off large resolves: some targets above the size gate are CPU-read after
++  // all - the photo of a created player is a whole-screen copy (3680 KB) made
++  // once, when the player is applied. The framebuffers the gate is meant for are
++  // rewritten all the time, so let a target above the gate through while it is
++  // new or was idle for more than kOneOffIdleFrames, for up to kOneOffBurst
++  // resolves in a row; after that it counts as a framebuffer and is skipped until
++  // it goes idle again. These take the synchronous path below.
++  // NHL_VK_RB_ONEOFF=0 turns this off. Single CP worker thread, so plain
++  // statics are safe.
++  static int s_rb_oneoff = -1;
++  if (s_rb_oneoff < 0) {
++    const char* e = std::getenv("NHL_VK_RB_ONEOFF");
++    s_rb_oneoff = (e && std::strcmp(e, "0") == 0) ? 0 : 1;
++  }
++  if (size_skip && s_rb_oneoff) {
++    constexpr uint64_t kOneOffIdleFrames = 60;
++    constexpr uint32_t kOneOffBurst = 4;
++    struct NhlRbOneOff {
++      uint64_t last_frame = 0;
++      uint32_t burst = 0;
++    };
++    static std::unordered_map<uint32_t, NhlRbOneOff> s_rb_oneoff_map;
++    static uint32_t s_rb_oneoff_logged = 0;
++    NhlRbOneOff& o = s_rb_oneoff_map[written_address];
++    if (frame_current_ - o.last_frame > kOneOffIdleFrames) {
++      o.burst = 0;
++    }
++    o.last_frame = frame_current_;
++    if (o.burst < kOneOffBurst) {
++      ++o.burst;
++      size_skip = false;
++      if (s_rb_oneoff_logged < 200) {
++        ++s_rb_oneoff_logged;
++        REXGPU_INFO("[nhl-rb] one-off large resolve read back: dest=0x{:08X} len={}KB ({} of {})",
++                    written_address, written_length / 1024, o.burst, kOneOffBurst);
++      }
++    }
++  }
+ 
+   // Diagnostic (NHL_VK_RB_STATS): per-destination resolve sizes, so the size gate
+   // can be validated/tuned in any scene — "largest_kept" is the biggest dest the

@@ -153,7 +153,7 @@ Polish rather than blockers: movie playback in from-source builds, the disputed 
 ### Graphics and textures
 
 - Jersey numbers and lighting/gamma: jersey names and numbers render in play (VERIFIED from screenshots); lighting looks normal but was never compared against a console capture (INFERRED). The docs no longer disagree (updated 2026-12-05).
-- Equipment textures rely on a byte-size threshold to decide what to read back. Anything composited above 3 MB would silently break. (VERIFIED code / INFERRED risk)
+- Equipment textures rely on a byte-size threshold to decide what to read back. Anything composited above 3 MB would silently break. (VERIFIED code / INFERRED risk) Update 2026-12-28: it did, for the photo of a created player; one-off pictures above 3 MB are now read back too (`sdk/rexglue-readback-one-off.patch`).
 - Shadows are aliased; softening options exist but default off. (INFERRED — v0.4.0 release notes)
 - Boot shows green/red frames around 40–45 s. (INFERRED — `docs/vulkan-rov-backend-spike-findings.md`)
 - Cached shaders can go stale after renderer changes. (INFERRED — `docs/vulkan-migration-plan.md`)

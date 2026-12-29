@@ -22,7 +22,7 @@ here. Where they disagree with this page, this page and the ROADMAP win.
   the default. Other values (`rov`, `rtv`) fall through to host render targets and draw the 3D scene
   black. The GPU must support `VK_EXT_fragment_shader_interlock` (an RTX 2070 does).
 - **ReXGlue SDK:** built from source by the project at `third_party/rexglue-sdk`, pinned to
-  `bd9b519`, with ten patches applied in order by
+  `bd9b519`, with eleven patches applied in order by
   [`../scripts/setup_sdk.ps1`](../scripts/setup_sdk.ps1):
   1. [`../sdk/rexglue-vulkan-nhl-legacy-bd9b519.patch`](../sdk/rexglue-vulkan-nhl-legacy-bd9b519.patch)
      — title fixes: signed BC5/DXN equipment normal maps, jersey font (`exp_adjust` word 3), the
@@ -50,8 +50,10 @@ here. Where they disagree with this page, this page and the ROADMAP win.
   10. [`../sdk/rexglue-sync-recheck.patch`](../sdk/rexglue-sync-recheck.patch) — textures (player
       poses included) and shapes changed at the wrong moment are loaded again; new shaders are saved
       without waiting for the next one. Backports of upstream rexglue-sdk fixes.
+  11. [`../sdk/rexglue-readback-one-off.patch`](../sdk/rexglue-readback-one-off.patch) — pictures above
+      the 3 MB gate are read back when they are one-off (the photo of a created player).
 
-  Patches 5–10 don't touch the recompiler, so adding them needs an SDK rebuild but no codegen run.
+  Patches 5–11 don't touch the recompiler, so adding them needs an SDK rebuild but no codegen run.
   `setup_sdk.ps1` cannot add patches on top of a partly patched tree. Reset it first with
   `git -C third_party\rexglue-sdk checkout -- .`, then run the script again.
 
@@ -61,7 +63,7 @@ here. Where they disagree with this page, this page and the ROADMAP win.
 |---|---|---|---|
 | 60 Hz pacing ("V-Sync") | on | The game's timing expects the console's 60 Hz tick. This is the emulated guest vblank, not the monitor; frames are shown immediately. | `NHL_VK_NO_VSYNC=1` (measuring only) |
 | Windows timer | 1 ms | The 60 Hz pacing sleeps in 1 ms steps that Windows otherwise rounds to ~15.6 ms. | `NHL_TIMER_1MS=0` |
-| Resolve read-back | `fast` ("safe fast") + 3 MB size gate | Equipment images are built on the GPU and read back; steady targets use the previous frame's copy, everything else waits. | `NHL_VK_READBACK_MODE=full\|fast\|some\|none`, `NHL_VK_READBACK_MAX_LEN` |
+| Resolve read-back | `fast` ("safe fast") + 3 MB size gate | Equipment images are built on the GPU and read back; steady targets use the previous frame's copy, everything else waits. Above 3 MB only one-off pictures (the photo of a created player) are read back. | `NHL_VK_READBACK_MODE=full\|fast\|some\|none`, `NHL_VK_READBACK_MAX_LEN`, `NHL_VK_RB_ONEOFF=0` |
 | Read-back skip | on: no CPU copy for pictures resolved 2+ times per frame | Those blur/bloom pictures are never read by the game's CPU code. Copying them made the GPU stall (the ~40 fps dips). Full exhibition game 2026-12-11: no visual issues, 72% of gameplay seconds at 60. Other modes not tested yet. | `NHL_VK_RB_SKIP_MULTI=0` |
 | Sound blip fix | on | The SDK reported an untouched decoder buffer as full, so ~35 ms of an earlier sound was played first (`src/xma_blip_fix.cpp`). | `NHL_XMA_BLIP_FIX=0` |
 | Audio queue | 16 frames | Rides through frame-pacing hitches. | `NHL_AUDIO_MAXQFRAMES` |

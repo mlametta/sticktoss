@@ -38,7 +38,7 @@ Where things are documented (read these before re-deriving anything):
   3.12.10 and the MSVC CRT + Windows SDK (via xwin) into one folder. Portable mode is switched on
   by the git-ignored `scripts\_env.local.bat`, which points at that folder.
 - SDK: `scripts\setup_sdk.ps1` fetches the ReXGlue SDK into `third_party/rexglue-sdk` at pin
-  `bd9b519` and applies ten patches in order:
+  `bd9b519` and applies eleven patches in order:
   1. `sdk/rexglue-vulkan-nhl-legacy-bd9b519.patch` (title fixes: signed BC5 normal maps, jersey font, resolve read-back and 3 MB gate, GPU selection, shadows);
   2. `sdk/rexglue-codegen-bcctr-tail-fix.patch`;
   3. `sdk/rexglue-vp6-bridge-delta.patch` (movie bridge hook, shared-memory fixes with the dirty-block page refresh, "safe fast" read-back, SDL3 rumble fix);
@@ -46,8 +46,9 @@ Where things are documented (read these before re-deriving anything):
   5–7. `sdk/rexglue-idle-cpu-fixes.patch`, `rexglue-xma-kick-wait-fix.patch`, `rexglue-sdl-guide-mapping-fix.patch` (upstream PR #20 by TannerHollis);
   8. `sdk/rexglue-readback-skip-multi.patch` (rule-based read-back skip, default on via `src/nhllegacy_app.h`);
   9. `sdk/rexglue-xma-damaged-packet.patch` (sound decoder drops damaged packets instead of looping; split XMA1 headers);
-  10. `sdk/rexglue-sync-recheck.patch` (late texture writes, player poses included, are loaded again; vertex buffers re-checked; shader storage flush; off switches `NHL_VK_TEX_RECHECK=0`, `NHL_VK_VTX_RECHECK=0`).
-  Patches 5–10 are runtime-only: SDK rebuild, no codegen. When the patch list changes, reset the SDK
+  10. `sdk/rexglue-sync-recheck.patch` (late texture writes, player poses included, are loaded again; vertex buffers re-checked; shader storage flush; off switches `NHL_VK_TEX_RECHECK=0`, `NHL_VK_VTX_RECHECK=0`);
+  11. `sdk/rexglue-readback-one-off.patch` (one-off pictures above the 3 MB gate, like a created player's photo, are read back; `NHL_VK_RB_ONEOFF=0` turns it off).
+  Patches 5–11 are runtime-only: SDK rebuild, no codegen. When the patch list changes, reset the SDK
   tree first (`git -C third_party\rexglue-sdk checkout -- .`). The script can't stack new patches
   onto an already-patched tree.
   Then `scripts\_ffx_sdk_configure.bat` + `_ffx_sdk_build_install.bat`.

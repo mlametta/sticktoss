@@ -89,7 +89,10 @@ $patches = @(
     # Backports of upstream cf75b896 + 7e31d553 (vertex buffers rewritten in place),
     # 36cd208e + b9211fe9 (textures written between upload and watch) and cdc0d042
     # (the shader storage writer flushes when asked, not at the next new shader).
-    (Join-Path $repo "sdk\rexglue-sync-recheck.patch")
+    (Join-Path $repo "sdk\rexglue-sync-recheck.patch"),
+    # Large resolves above the 3 MB gate are read back when they are one-off (the photo of a
+    # created player); only the constantly rewritten framebuffers are skipped.
+    (Join-Path $repo "sdk\rexglue-readback-one-off.patch")
 )
 $lfDir = Join-Path $repo "out\sdk-patches-lf"
 New-Item -ItemType Directory -Force $lfDir | Out-Null

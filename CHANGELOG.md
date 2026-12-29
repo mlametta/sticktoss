@@ -48,6 +48,18 @@ version with the one before it.
 - The game uses its own `log2f` instead of Windows': the same result on every PC (online play needs that), and
   faster.
 
+### Fixed
+
+- **A player you create had no photo** (`sdk/rexglue-readback-one-off.patch`, a new SDK patch: SDK rebuild, no
+  codegen). The Be a Pro bio and season expectations showed an empty glow, the "Destined for greatness" billboard
+  showed noise.
+  - Cause: the game takes the photo as a copy of the whole screen when the player is applied. Our 3 MB limit
+    (`NHL_VK_READBACK_MAX_LEN`) never hands pictures that large back to the game.
+  - Now a large picture is handed back when it is a one-off: nothing that large went to its address in the last
+    60 frames (at most four in a row). The screen buffers, rewritten all the time, are still skipped.
+    `NHL_VK_RB_ONEOFF=0` turns this off.
+  - A player created with an older version keeps the empty photo until you open and apply that player again.
+
 ## [1.1.1] - 2026-12-25 — sound no longer goes silent, no drawing from old data
 
 **Updating from 1.1.0:** two new SDK patches. Reset the SDK tree
